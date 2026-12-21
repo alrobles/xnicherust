@@ -4,8 +4,10 @@ use crate::cvine::{
     build_l_cov, compute_v_grad_from_sufficient, solve_lower_vec, solve_upper_t_vec, MAX_DIM,
 };
 use crate::loglik::{
-    prior_penalty_grad_add, prior_penalty_value, PriorParams, MIN_KDE_WEIGHT, OPTIM_PENALTY,
+    prior_penalty_grad_add_for_kind, prior_penalty_value_for_kind, PriorParams, MIN_KDE_WEIGHT,
+    OPTIM_PENALTY,
 };
+use crate::loglik_gen::{grad_power_exp_skew_family, grad_shifted_ncst_family};
 use crate::math::{log_pnorm_and_ratio, m_digamma, m_exp, m_lgamma, m_log, m_max};
 use crate::quadrature::{log_ncst_saddlepoint_and_grads, log_skew_t_exact_and_grads};
 
@@ -27,7 +29,7 @@ fn add_outer(s_u: &mut [f64], p: usize, coef: f64, u: &[f64]) {
     }
 }
 
-/// Evaluate NLL and exact 1-pass analytic gradient for `lik_kind in 0..=9`.
+/// Evaluate NLL and exact 1-pass analytic gradient for `lik_kind in 0..=13`.
 #[allow(clippy::too_many_arguments)]
 pub fn eval_loglik_and_grad_analytic(
     lik_kind: i32,
@@ -44,6 +46,40 @@ pub fn eval_loglik_and_grad_analytic(
     a_buf: &mut [f64],
     g_out: &mut [f64],
 ) -> f64 {
+    if matches!(lik_kind, 10 | 11) {
+        return grad_power_exp_skew_family(
+            theta,
+            env_occ,
+            n_occ,
+            m_den,
+            n_den,
+            w_occ,
+            w_den,
+            p,
+            eta,
+            lik_kind == 11,
+            pp,
+            a_buf,
+            g_out,
+        );
+    }
+    if matches!(lik_kind, 12 | 13) {
+        return grad_shifted_ncst_family(
+            theta,
+            env_occ,
+            n_occ,
+            m_den,
+            n_den,
+            w_occ,
+            w_den,
+            p,
+            eta,
+            lik_kind == 13,
+            pp,
+            a_buf,
+            g_out,
+        );
+    }
     let n_v = p * (p - 1) / 2;
     let is_skew = matches!(lik_kind, 4..=9);
     let is_st_or_ncst = matches!(lik_kind, 6..=9);
@@ -302,8 +338,8 @@ pub fn eval_loglik_and_grad_analytic(
         0.0
     };
     let pen = if has_prior {
-        prior_penalty_grad_add(theta, p, n_v, is_skew, pp, g_out);
-        prior_penalty_value(theta, p, n_v, is_skew, pp)
+        prior_penalty_grad_add_for_kind(lik_kind, theta, p, pp, g_out);
+        prior_penalty_value_for_kind(lik_kind, theta, p, pp)
     } else {
         0.0
     };
@@ -530,8 +566,9 @@ fn eval_ncst_analytic(
         return OPTIM_PENALTY;
     }
 
-    prior_penalty_grad_add(theta, p, n_v, true, pp, g_out);
-    let pen = prior_penalty_value(theta, p, n_v, true, pp);
+    let lik_kind_ncst = if is_weighted { 9 } else { 8 };
+    prior_penalty_grad_add_for_kind(lik_kind_ncst, theta, p, pp, g_out);
+    let pen = prior_penalty_value_for_kind(lik_kind_ncst, theta, p, pp);
     let f = po_const - sum_log_i_occ - sum_log_w_occ + den_val + pen;
     if !f.is_finite() {
         zero_grad(&mut g_out[..n_theta]);

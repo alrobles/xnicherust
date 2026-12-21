@@ -10,14 +10,83 @@ kde_gaussian <- function(x, data) {
   .Call(C_xnicherrust_kde_gaussian, x_mat, d_mat)
 }
 
-niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv, return_log = FALSE) {
+.proj_kind_code <- function(family) {
+  switch(
+    family,
+    gaussian = 0L,
+    presence_only = 0L,
+    unweighted = 0L,
+    ip_weighted = 0L,
+    weighted = 0L,
+    skew_normal = 1L,
+    skew_normal_weighted = 1L,
+    skew_t = 2L,
+    skew_t_weighted = 2L,
+    power_exp_skew = 3L,
+    power_exp_skew_weighted = 3L,
+    ncst = 4L,
+    ncst_weighted = 4L,
+    shifted_ncst = 4L,
+    shifted_ncst_weighted = 4L,
+    stop("Unsupported projection family: ", family)
+  )
+}
+
+niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv,
+                              return_log = FALSE,
+                              family = "gaussian",
+                              alpha = NULL,
+                              log_r = NA_real_,
+                              eta_beta = NA_real_,
+                              delta = NULL,
+                              type = "kernel",
+                              threads = 1L) {
+  proj_type <- switch(
+    type,
+    kernel = 0L,
+    ellipsoid = 1L,
+    log_kernel = 2L,
+    mahalanobis = 3L,
+    stop("Unsupported suitability type: ", type)
+  )
+  kind_code <- .proj_kind_code(family)
+  r_val <- if (is.na(log_r)) 1.0 else exp(as.numeric(log_r))
+  beta_val <- if (is.na(eta_beta)) 1.0 else 0.5 + exp(as.numeric(eta_beta))
   .Call(
     C_xnicherrust_suitability,
     as.numeric(env_dat_vec),
     as.integer(env_dat_dims),
     as.numeric(mu),
     as.matrix(L_inv),
-    isTRUE(return_log)
+    isTRUE(return_log),
+    as.integer(kind_code),
+    as.integer(proj_type),
+    if (is.null(alpha)) NULL else as.numeric(alpha),
+    as.numeric(r_val),
+    as.numeric(beta_val),
+    if (is.null(delta)) NULL else as.numeric(delta),
+    as.integer(threads)
+  )
+}
+
+.lik_code_from_name <- function(likelihood) {
+  switch(
+    likelihood,
+    unweighted = 0L,
+    ip_weighted = 1L,
+    presence_only = 2L,
+    weighted = 3L,
+    skew_normal = 4L,
+    skew_normal_weighted = 5L,
+    skew_t = 6L,
+    skew_t_weighted = 7L,
+    ncst = 8L,
+    ncst_weighted = 9L,
+    power_exp_skew = 10L,
+    power_exp_skew_weighted = 11L,
+    shifted_ncst = 12L,
+    shifted_ncst_weighted = 13L,
+    stop("Unsupported likelihood: ", likelihood)
   )
 }
 
@@ -25,7 +94,9 @@ niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv, return_log =
   lik_code, theta, env_occ, M_den, w_occ, w_den, eta,
   prior_mu_center, prior_mu_lambda,
   prior_log_sigma_center, prior_log_sigma_lambda,
-  prior_alpha_lambda, want_grad, gradstep_rel, gradstep_abs
+  prior_alpha_lambda, want_grad, gradstep_rel, gradstep_abs,
+  prior_v_lambda = 0.0, prior_log_r_lambda = 0.0,
+  prior_beta_lambda = 0.0, prior_delta_lambda = 0.0
 ) {
   occ <- as.matrix(env_occ)
   storage.mode(occ) <- "double"
@@ -47,7 +118,11 @@ niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv, return_log =
     as.numeric(prior_mu_lambda),
     if (is.null(prior_log_sigma_center)) NULL else as.numeric(prior_log_sigma_center),
     as.numeric(prior_log_sigma_lambda),
+    as.numeric(prior_v_lambda),
     as.numeric(prior_alpha_lambda),
+    as.numeric(prior_log_r_lambda),
+    as.numeric(prior_beta_lambda),
+    as.numeric(prior_delta_lambda),
     isTRUE(want_grad),
     as.numeric(gradstep_rel),
     as.numeric(gradstep_abs)
@@ -176,30 +251,77 @@ loglik_niche_ncst_weighted <- function(
   )
 }
 
+loglik_niche_power_exp_skew <- function(
+  theta, env_occ, eta = 1.0,
+  prior_mu_center = NULL, prior_mu_lambda = 0.0,
+  prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
+  prior_alpha_lambda = 0.0, prior_beta_lambda = 0.0
+) {
+  .eval_loglik_call(
+    10L, theta, env_occ, NULL, NULL, NULL, eta,
+    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+    prior_beta_lambda = prior_beta_lambda
+  )
+}
+
+loglik_niche_power_exp_skew_weighted <- function(
+  theta, env_occ, M_den, w_occ, w_den,
+  prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
+  eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
+  prior_alpha_lambda = 0.0, prior_beta_lambda = 0.0
+) {
+  .eval_loglik_call(
+    11L, theta, env_occ, M_den, w_occ, w_den, eta,
+    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+    prior_beta_lambda = prior_beta_lambda
+  )
+}
+
+loglik_niche_shifted_ncst <- function(
+  theta, env_occ, eta = 1.0,
+  prior_mu_center = NULL, prior_mu_lambda = 0.0,
+  prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
+  prior_alpha_lambda = 0.0, prior_delta_lambda = 0.0
+) {
+  .eval_loglik_call(
+    12L, theta, env_occ, NULL, NULL, NULL, eta,
+    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+    prior_delta_lambda = prior_delta_lambda
+  )
+}
+
+loglik_niche_shifted_ncst_weighted <- function(
+  theta, env_occ, M_den, w_occ, w_den,
+  prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
+  eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
+  prior_alpha_lambda = 0.0, prior_delta_lambda = 0.0
+) {
+  .eval_loglik_call(
+    13L, theta, env_occ, M_den, w_occ, w_den, eta,
+    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+    prior_delta_lambda = prior_delta_lambda
+  )
+}
+
 create_niche_obj_ptr <- function(
   env_occ, M_den = NULL, w_occ = NULL, w_den = NULL,
   eta = 1.0, likelihood = "weighted", grad = "analytic",
   gradstep = c(1e-6, 1e-8),
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   prior_mu_center = NULL, prior_mu_lambda = 0.0,
-  prior_alpha_lambda = 0.0
+  prior_alpha_lambda = 0.0,
+  prior_v_lambda = 0.0,
+  prior_log_r_lambda = 0.0,
+  prior_beta_lambda = 0.0,
+  prior_delta_lambda = 0.0
 ) {
   occ <- as.matrix(env_occ)
   storage.mode(occ) <- "double"
-  lik_code <- switch(
-    likelihood,
-    unweighted = 0L,
-    ip_weighted = 1L,
-    presence_only = 2L,
-    weighted = 3L,
-    skew_normal = 4L,
-    skew_normal_weighted = 5L,
-    skew_t = 6L,
-    skew_t_weighted = 7L,
-    ncst = 8L,
-    ncst_weighted = 9L,
-    stop("Unsupported likelihood: ", likelihood)
-  )
+  lik_code <- .lik_code_from_name(likelihood)
   grad_code <- switch(
     grad,
     analytic = 0L,
@@ -207,7 +329,7 @@ create_niche_obj_ptr <- function(
     forward = 2L,
     stop("Unsupported grad mode: ", grad)
   )
-  if (lik_code %in% c(2L, 4L, 6L, 8L)) {
+  if (lik_code %in% c(2L, 4L, 6L, 8L, 10L, 12L)) {
     den <- NULL
     wo <- NULL
     wd <- NULL
@@ -232,14 +354,19 @@ create_niche_obj_ptr <- function(
     as.numeric(prior_mu_lambda),
     if (is.null(prior_log_sigma_center)) NULL else as.numeric(prior_log_sigma_center),
     as.numeric(prior_log_sigma_lambda),
-    as.numeric(prior_alpha_lambda)
+    as.numeric(prior_v_lambda),
+    as.numeric(prior_alpha_lambda),
+    as.numeric(prior_log_r_lambda),
+    as.numeric(prior_beta_lambda),
+    as.numeric(prior_delta_lambda)
   )
 }
 
 optimize_niche_xptr <- function(
   start, xptr,
   control = ucminfrust::ucminf_control(grad = "central", gradstep = c(1e-6, 1e-8), maxeval = 200L),
-  multi_start = FALSE
+  multi_start = FALSE,
+  threads = 1L
 ) {
   if (!isTRUE(multi_start)) {
     out <- ucminfrust::ucminf_xptr(par = as.numeric(start), xptr = xptr, control = control)
@@ -263,8 +390,9 @@ optimize_niche_xptr <- function(
   list(par = res_list[[best]]$par, value = res_list[[best]]$value, conv = res_list[[best]]$conv, all_results = df)
 }
 
-start_theta <- function(env_occ, skew = FALSE, skew_t = FALSE) {
-  if (isTRUE(skew_t)) skew <- TRUE
+start_theta <- function(env_occ, skew = FALSE, skew_t = FALSE,
+                        power_exp = FALSE, shifted_ncst = FALSE) {
+  if (isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)) skew <- TRUE
   occ <- as.matrix(env_occ)
   p <- ncol(occ)
   mu <- colMeans(occ, na.rm = TRUE)
@@ -272,6 +400,14 @@ start_theta <- function(env_occ, skew = FALSE, skew_t = FALSE) {
   s[!is.finite(s) | s <= 0] <- 1.0
   s <- pmax(s, 1e-6)
   alpha0 <- if (isTRUE(skew)) rep(0.0, p) else numeric(0L)
-  log_r0 <- if (isTRUE(skew_t)) log(10.0) else numeric(0L)
-  c(mu, log(s), rep(0.0, p * (p - 1L) / 2L), alpha0, log_r0)
+  tail0 <- if (isTRUE(shifted_ncst)) {
+    c(log(10.0), rep(0.0, p))
+  } else if (isTRUE(skew_t)) {
+    log(10.0)
+  } else if (isTRUE(power_exp)) {
+    log(0.5)
+  } else {
+    numeric(0L)
+  }
+  c(mu, log(s), rep(0.0, p * (p - 1L) / 2L), alpha0, tail0)
 }

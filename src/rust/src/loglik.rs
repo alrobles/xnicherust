@@ -5,7 +5,7 @@ use crate::math::{m_abs, m_exp, m_log, m_max};
 
 pub const OPTIM_PENALTY: f64 = 1.0e300;
 pub const MIN_KDE_WEIGHT: f64 = 1.0e-300;
-pub const MAX_THETA: usize = 3 * MAX_DIM + MAX_DIM * (MAX_DIM - 1) / 2 + 1;
+pub const MAX_THETA: usize = 4 * MAX_DIM + MAX_DIM * (MAX_DIM - 1) / 2 + 1;
 
 #[derive(Clone, Copy)]
 pub struct PriorParams<'a> {
@@ -13,7 +13,12 @@ pub struct PriorParams<'a> {
     pub mu_lambda: f64,
     pub log_sigma_center: &'a [f64],
     pub log_sigma_lambda: f64,
+    pub v_lambda: f64,
     pub alpha_lambda: f64,
+    pub log_r_center: f64,
+    pub log_r_lambda: f64,
+    pub beta_lambda: f64,
+    pub delta_lambda: f64,
 }
 
 impl<'a> PriorParams<'a> {
@@ -23,18 +28,27 @@ impl<'a> PriorParams<'a> {
             mu_lambda: 0.0,
             log_sigma_center: &[],
             log_sigma_lambda: 0.0,
+            v_lambda: 0.0,
             alpha_lambda: 0.0,
+            log_r_center: core::f64::consts::LN_10,
+            log_r_lambda: 0.0,
+            beta_lambda: 0.0,
+            delta_lambda: 0.0,
         }
     }
 }
 
-pub fn prior_penalty_value(
+pub fn prior_penalty_value_for_kind(
+    lik_kind: i32,
     theta: &[f64],
     p: usize,
-    n_v: usize,
-    has_alpha: bool,
     pp: &PriorParams<'_>,
 ) -> f64 {
+    let n_v = p * (p - 1) / 2;
+    let has_alpha = matches!(lik_kind, 4..=13);
+    let has_log_r = matches!(lik_kind, 6 | 7 | 8 | 9 | 12 | 13);
+    let has_beta = matches!(lik_kind, 10 | 11);
+    let has_delta = matches!(lik_kind, 12 | 13);
     let mut pen = 0.0;
     if pp.mu_lambda > 0.0 && pp.mu_center.len() == p && pp.log_sigma_center.len() == p {
         let mut s = 0.0;
@@ -53,6 +67,14 @@ pub fn prior_penalty_value(
         }
         pen += pp.log_sigma_lambda * s;
     }
+    if pp.v_lambda > 0.0 && n_v > 0 {
+        let mut s = 0.0;
+        for k in 0..n_v {
+            let vk = theta[2 * p + k];
+            s += vk * vk;
+        }
+        pen += pp.v_lambda * s;
+    }
     if has_alpha && pp.alpha_lambda > 0.0 {
         let alpha_off = 2 * p + n_v;
         let mut s = 0.0;
@@ -62,17 +84,39 @@ pub fn prior_penalty_value(
         }
         pen += pp.alpha_lambda * s;
     }
+    if has_log_r && pp.log_r_lambda > 0.0 {
+        let d = theta[3 * p + n_v] - pp.log_r_center;
+        pen += pp.log_r_lambda * d * d;
+    }
+    if has_beta && pp.beta_lambda > 0.0 {
+        const LN_HALF: f64 = -core::f64::consts::LN_2;
+        let d = theta[3 * p + n_v] - LN_HALF;
+        pen += pp.beta_lambda * d * d;
+    }
+    if has_delta && pp.delta_lambda > 0.0 {
+        let delta_off = 3 * p + n_v + 1;
+        let mut s = 0.0;
+        for k in 0..p {
+            let dk = theta[delta_off + k];
+            s += dk * dk;
+        }
+        pen += pp.delta_lambda * s;
+    }
     pen
 }
 
-pub fn prior_penalty_grad_add(
+pub fn prior_penalty_grad_add_for_kind(
+    lik_kind: i32,
     theta: &[f64],
     p: usize,
-    n_v: usize,
-    has_alpha: bool,
     pp: &PriorParams<'_>,
     g: &mut [f64],
 ) {
+    let n_v = p * (p - 1) / 2;
+    let has_alpha = matches!(lik_kind, 4..=13);
+    let has_log_r = matches!(lik_kind, 6 | 7 | 8 | 9 | 12 | 13);
+    let has_beta = matches!(lik_kind, 10 | 11);
+    let has_delta = matches!(lik_kind, 12 | 13);
     if pp.mu_lambda > 0.0 && pp.mu_center.len() == p && pp.log_sigma_center.len() == p {
         for k in 0..p {
             let scale = m_exp(pp.log_sigma_center[k]);
@@ -86,12 +130,67 @@ pub fn prior_penalty_grad_add(
             g[p + k] += 2.0 * pp.log_sigma_lambda * d;
         }
     }
+    if pp.v_lambda > 0.0 && n_v > 0 {
+        for k in 0..n_v {
+            g[2 * p + k] += 2.0 * pp.v_lambda * theta[2 * p + k];
+        }
+    }
     if has_alpha && pp.alpha_lambda > 0.0 {
         let alpha_off = 2 * p + n_v;
         for k in 0..p {
             g[alpha_off + k] += 2.0 * pp.alpha_lambda * theta[alpha_off + k];
         }
     }
+    if has_log_r && pp.log_r_lambda > 0.0 {
+        let idx = 3 * p + n_v;
+        g[idx] += 2.0 * pp.log_r_lambda * (theta[idx] - pp.log_r_center);
+    }
+    if has_beta && pp.beta_lambda > 0.0 {
+        const LN_HALF: f64 = -core::f64::consts::LN_2;
+        let idx = 3 * p + n_v;
+        g[idx] += 2.0 * pp.beta_lambda * (theta[idx] - LN_HALF);
+    }
+    if has_delta && pp.delta_lambda > 0.0 {
+        let delta_off = 3 * p + n_v + 1;
+        for k in 0..p {
+            g[delta_off + k] += 2.0 * pp.delta_lambda * theta[delta_off + k];
+        }
+    }
+}
+
+pub fn prior_penalty_value(
+    theta: &[f64],
+    p: usize,
+    n_v: usize,
+    has_alpha: bool,
+    pp: &PriorParams<'_>,
+) -> f64 {
+    let kind = if theta.len() > 3 * p + n_v {
+        6
+    } else if has_alpha {
+        4
+    } else {
+        3
+    };
+    prior_penalty_value_for_kind(kind, theta, p, pp)
+}
+
+pub fn prior_penalty_grad_add(
+    theta: &[f64],
+    p: usize,
+    n_v: usize,
+    has_alpha: bool,
+    pp: &PriorParams<'_>,
+    g: &mut [f64],
+) {
+    let kind = if theta.len() > 3 * p + n_v {
+        6
+    } else if has_alpha {
+        4
+    } else {
+        3
+    };
+    prior_penalty_grad_add_for_kind(kind, theta, p, pp, g);
 }
 
 pub fn loglik_presence_only(

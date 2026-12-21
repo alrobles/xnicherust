@@ -12,7 +12,8 @@ new_xnicher <- function(solutions, best, likelihood, n_starts,
       likelihood = likelihood,
       n_starts = as.integer(n_starts),
       var_names = if (is.null(var_names)) NULL else as.character(var_names),
-      eta = as.numeric(eta)
+      eta = as.numeric(eta),
+      df_eff = if (!is.null(best$df_eff)) as.numeric(best$df_eff) else NA_real_
     ),
     class = "xnicher"
   )
@@ -25,6 +26,9 @@ print.xnicher <- function(x, ...) {
   cat("  Starts     :", x$n_starts, "(converged:", n_conv, ")\n")
   cat("  Best loglik:", round(x$best$loglik, 6L), "\n")
   cat("  Convergence:", x$best$convergence, "\n")
+  if (!is.null(x$best$df_eff) && is.finite(x$best$df_eff)) {
+    cat("  df (eff)   :", round(x$best$df_eff, 3L), "/", length(x$best$theta), "\n")
+  }
   if (!is.null(x$eta)) {
     cat("  eta        :", x$eta, "\n")
   }
@@ -44,6 +48,10 @@ assess.xnicher <- function(x, tol_gap = 0.01, tol_dist = 0.05, min_converged = 2
   conv <- sols[sols$convergence %in% c(1L, 2L), , drop = FALSE]
   n_conv <- nrow(conv)
   best_ll <- if (n_conv > 0L) max(conv$loglik) else x$best$loglik
+  df_nom <- length(x$best$theta)
+  df_eff <- if (!is.null(x$best$df_eff)) as.numeric(x$best$df_eff) else as.numeric(df_nom)
+  aic_eff <- if (!is.null(x$best$AIC_eff)) as.numeric(x$best$AIC_eff) else NA_real_
+  bic_eff <- if (!is.null(x$best$BIC_eff)) as.numeric(x$best$BIC_eff) else NA_real_
 
   if (n_conv < min_converged) {
     return(list(
@@ -52,7 +60,11 @@ assess.xnicher <- function(x, tol_gap = 0.01, tol_dist = 0.05, min_converged = 2
       gap = NA_real_,
       rel_gap = NA_real_,
       n_converged = n_conv,
-      best_loglik = best_ll
+      best_loglik = best_ll,
+      df = df_nom,
+      df_eff = df_eff,
+      AIC_eff = aic_eff,
+      BIC_eff = bic_eff
     ))
   }
 
@@ -85,20 +97,33 @@ assess.xnicher <- function(x, tol_gap = 0.01, tol_dist = 0.05, min_converged = 2
     gap = gap,
     rel_gap = rel_gap,
     n_converged = n_conv,
-    best_loglik = best_ll
+    best_loglik = best_ll,
+    df = df_nom,
+    df_eff = df_eff,
+    AIC_eff = aic_eff,
+    BIC_eff = bic_eff
   )
 }
 
-logLik.xnicher <- function(object, ...) {
+logLik.xnicher <- function(object, effective_df = FALSE, ...) {
   if (is.null(object$best$loglik_unpenalised)) {
     stop("This xnicher object lacks `best$loglik_unpenalised`. Refit to use logLik()/AIC()/BIC().")
   }
   if (is.null(object$best$nobs)) {
     stop("This xnicher object lacks `best$nobs`. Refit to use logLik()/AIC()/BIC().")
   }
+  df_val <- if (isTRUE(effective_df)) {
+    if (!is.null(object$best$df_eff) && is.finite(object$best$df_eff)) {
+      as.numeric(object$best$df_eff)
+    } else {
+      as.numeric(length(object$best$theta))
+    }
+  } else {
+    length(object$best$theta)
+  }
   structure(
     as.numeric(object$best$loglik_unpenalised),
-    df = length(object$best$theta),
+    df = df_val,
     nobs = as.integer(object$best$nobs),
     class = "logLik"
   )
@@ -111,42 +136,54 @@ nobs.xnicher <- function(object, ...) {
   as.integer(object$best$nobs)
 }
 
-AIC.xnicher <- function(object, ..., k = 2) {
+AIC.xnicher <- function(object, ..., k = 2, effective_df = FALSE) {
   fits <- c(list(object), list(...))
   mc <- match.call(expand.dots = TRUE)
   mc_args <- as.list(mc[-1L])
-  call_nms <- as.character(mc_args[names(mc_args) != "k"])
-  lls <- lapply(fits, stats::logLik)
+  arg_nms <- names(mc_args)
+  if (is.null(arg_nms)) arg_nms <- rep("", length(mc_args))
+  keep <- !(arg_nms %in% c("k", "effective_df"))
+  call_nms <- as.character(mc_args[keep])
+  lls <- lapply(fits, function(f) stats::logLik(f, effective_df = effective_df))
   vals <- vapply(lls, function(x) {
-    -2.0 * as.numeric(x) + k * attr(x, "df")
+    -2.0 * as.numeric(x) + k * as.numeric(attr(x, "df"))
   }, numeric(1L))
   if (length(fits) == 1L) return(vals[[1L]])
   data.frame(
-    df = vapply(lls, function(x) as.integer(attr(x, "df")), integer(1L)),
+    df = vapply(lls, function(x) as.numeric(attr(x, "df")), numeric(1L)),
     AIC = vals,
     row.names = call_nms
   )
 }
 
-BIC.xnicher <- function(object, ...) {
+BIC.xnicher <- function(object, ..., effective_df = FALSE) {
   fits <- c(list(object), list(...))
   mc <- match.call(expand.dots = TRUE)
-  call_nms <- as.character(as.list(mc[-1L]))
-  lls <- lapply(fits, stats::logLik)
+  mc_args <- as.list(mc[-1L])
+  arg_nms <- names(mc_args)
+  if (is.null(arg_nms)) arg_nms <- rep("", length(mc_args))
+  keep <- !(arg_nms %in% c("effective_df"))
+  call_nms <- as.character(mc_args[keep])
+  lls <- lapply(fits, function(f) stats::logLik(f, effective_df = effective_df))
   vals <- vapply(lls, function(x) {
-    -2.0 * as.numeric(x) + log(attr(x, "nobs")) * attr(x, "df")
+    -2.0 * as.numeric(x) + log(attr(x, "nobs")) * as.numeric(attr(x, "df"))
   }, numeric(1L))
   if (length(fits) == 1L) return(vals[[1L]])
   data.frame(
-    df = vapply(lls, function(x) as.integer(attr(x, "df")), integer(1L)),
+    df = vapply(lls, function(x) as.numeric(attr(x, "df")), numeric(1L)),
     BIC = vals,
     row.names = call_nms
   )
 }
 
-compare_xnicher <- function(..., sort_by = c("AIC", "BIC", "loglik"),
+compare_xnicher <- function(...,
+                            sort_by = c("AIC", "BIC", "AIC_eff", "BIC_eff", "loglik"),
+                            criterion = NULL,
                             comparison_basis = c("unpenalised", "penalised")) {
   sort_by <- match.arg(sort_by)
+  if (!is.null(criterion)) {
+    sort_by <- match.arg(criterion, c("AIC", "BIC", "AIC_eff", "BIC_eff", "loglik"))
+  }
   comparison_basis <- match.arg(comparison_basis)
   args <- list(...)
   if (length(args) == 1L && is.list(args[[1L]]) && !inherits(args[[1L]], "xnicher")) {
@@ -208,118 +245,89 @@ compare_xnicher <- function(..., sort_by = c("AIC", "BIC", "loglik"),
   rows <- lapply(seq_along(args), function(i) {
     x <- args[[i]]
     ll <- stats::logLik(x)
-    df <- attr(ll, "df")
-    n <- attr(ll, "nobs")
+    df <- as.integer(attr(ll, "df"))
+    df_eff <- if (!is.null(x$best$df_eff) && is.finite(x$best$df_eff)) {
+      as.numeric(x$best$df_eff)
+    } else {
+      as.numeric(df)
+    }
+    n <- as.integer(attr(ll, "nobs"))
+    ll_unpen <- as.numeric(ll)
     ll_basis <- if (identical(comparison_basis, "penalised")) {
       as.numeric(x$best$loglik)
     } else {
-      as.numeric(ll)
+      ll_unpen
     }
     data.frame(
       model = nm[i],
       likelihood = x$likelihood,
       loglik = ll_basis,
-      df = as.integer(df),
-      nobs = as.integer(n),
+      df = df,
+      df_eff = df_eff,
+      nobs = n,
       AIC = -2.0 * ll_basis + 2.0 * df,
+      AIC_eff = -2.0 * ll_unpen + 2.0 * df_eff,
       BIC = -2.0 * ll_basis + log(n) * df,
+      BIC_eff = -2.0 * ll_unpen + log(n) * df_eff,
       convergence = as.integer(x$best$convergence),
       stringsAsFactors = FALSE
     )
   })
   out <- do.call(rbind, rows)
   out$dAIC <- out$AIC - min(out$AIC, na.rm = TRUE)
+  out$dAIC_eff <- out$AIC_eff - min(out$AIC_eff, na.rm = TRUE)
   out$dBIC <- out$BIC - min(out$BIC, na.rm = TRUE)
+  out$dBIC_eff <- out$BIC_eff - min(out$BIC_eff, na.rm = TRUE)
   w_unnorm <- exp(-out$dAIC / 2.0)
   out$weight_AIC <- w_unnorm / sum(w_unnorm, na.rm = TRUE)
+  w_eff_unnorm <- exp(-out$dAIC_eff / 2.0)
+  out$weight_AIC_eff <- w_eff_unnorm / sum(w_eff_unnorm, na.rm = TRUE)
 
   ord <- switch(sort_by,
     AIC = order(out$AIC),
     BIC = order(out$BIC),
+    AIC_eff = order(out$AIC_eff),
+    BIC_eff = order(out$BIC_eff),
     loglik = order(-out$loglik)
   )
   out <- out[ord, , drop = FALSE]
   rownames(out) <- NULL
-  out <- out[, c("model", "likelihood", "loglik", "df", "nobs",
-                 "AIC", "dAIC", "BIC", "dBIC", "weight_AIC", "convergence"), drop = FALSE]
+  out <- out[, c(
+    "model", "likelihood", "loglik", "df", "df_eff", "nobs",
+    "AIC", "dAIC", "AIC_eff", "dAIC_eff",
+    "BIC", "dBIC", "BIC_eff", "dBIC_eff",
+    "weight_AIC", "weight_AIC_eff", "convergence"
+  ), drop = FALSE]
   attr(out, "comparison_basis") <- comparison_basis
   out
 }
 
-.cv_refit_fold <- function(theta_init, train_occ, env_m, likelihood, args,
-                           wi_train = NULL,
-                           ucminf_control = list(maxeval = 500L)) {
-  weighted_fams <- c(
-    "ip_weighted", "weighted", "skew_normal_weighted",
-    "skew_t_weighted", "ncst_weighted"
-  )
-  wi <- if (!is.null(wi_train)) {
-    wi_train
-  } else if (likelihood %in% weighted_fams) {
-    .resolve_weighted_inputs(
-      env_occ = train_occ,
-      env_m = env_m,
-      m_subsample = args$m_subsample,
-      m_kde_subsample = args$m_kde_subsample,
-      seed = args$seed
-    )
-  } else {
-    NULL
-  }
-
-  m_den_ptr <- if (!is.null(wi)) {
-    wi$m_den
-  } else if (identical(likelihood, "unweighted") && !is.null(env_m)) {
-    m_tmp <- as.matrix(env_m)
-    storage.mode(m_tmp) <- "double"
-    m_tmp
-  } else {
-    NULL
-  }
-
-  gs <- if (!is.null(ucminf_control$gradstep)) ucminf_control$gradstep else c(1e-6, 1e-8)
-  xptr <- create_niche_obj_ptr(
-    env_occ = train_occ,
-    M_den = m_den_ptr,
-    w_occ = if (!is.null(wi)) wi$w_occ else NULL,
-    w_den = if (!is.null(wi)) wi$w_den else NULL,
-    eta = args$eta,
-    likelihood = likelihood,
-    grad = args$grad,
-    gradstep = gs,
-    prior_log_sigma_center = if (args$prior_log_sigma_lambda > 0.0) args$prior_log_sigma_center else NULL,
-    prior_log_sigma_lambda = args$prior_log_sigma_lambda,
-    prior_mu_center = if (args$prior_mu_lambda > 0.0) args$prior_mu_center else NULL,
-    prior_mu_lambda = args$prior_mu_lambda,
-    prior_alpha_lambda = args$prior_alpha_lambda
-  )
-
-  ctrl_args <- utils::modifyList(list(grad = "central", gradstep = gs, maxeval = 500L), ucminf_control)
-  if (!is.null(ctrl_args$maxeval)) ctrl_args$maxeval <- as.integer(ctrl_args$maxeval)
-  con <- do.call(ucminfrust::ucminf_control, ctrl_args)
-  res <- ucminfrust::ucminf_xptr(par = as.numeric(theta_init), xptr = xptr, control = con)
-  list(theta = as.numeric(res$par), convergence = as.integer(res$convergence))
-}
-
 cv_xnicher <- function(fit, env_occ, env_m = NULL,
-                       type = c("kfold", "loo"),
+                       type = c("kfold", "loo", "block"),
                        k = 5L, seed = NULL,
                        num_starts_cv = 1L,
                        verbose = FALSE,
-                       ucminf_control = list(maxeval = 500L)) {
+                       ucminf_control = list(maxeval = 500L),
+                       fold_ids = NULL,
+                       threads = 1L) {
   if (!inherits(fit, "xnicher")) {
     stop("`fit` must be a `xnicher` object returned by optimize_niche().")
   }
   if (is.null(fit$fit_args)) {
     stop("This xnicher object lacks `fit_args`. Refit to use cv_xnicher().")
   }
+  type_missing <- missing(type)
   type <- match.arg(type)
+  if (!is.numeric(threads) || length(threads) != 1L || !is.finite(threads) || threads < 0L) {
+    stop("`threads` must be a single non-negative integer.")
+  }
 
   args <- fit$fit_args
   likelihood <- args$likelihood
   weighted_fams <- c(
     "ip_weighted", "weighted", "skew_normal_weighted",
-    "skew_t_weighted", "ncst_weighted"
+    "skew_t_weighted", "ncst_weighted",
+    "power_exp_skew_weighted", "shifted_ncst_weighted"
   )
   uses_env_m <- (likelihood %in% weighted_fams) || identical(likelihood, "unweighted")
 
@@ -347,13 +355,42 @@ cv_xnicher <- function(fit, env_occ, env_m = NULL,
   occ_mat <- as.matrix(env_occ)
   storage.mode(occ_mat) <- "double"
   n_occ <- nrow(occ_mat)
+  p_occ <- ncol(occ_mat)
 
-  folds <- list()
+  u_folds <- integer(0L)
+  fold_id_zero <- integer(n_occ)
   k_eff <- 0L
   seed_used <- NA_integer_
-  if (identical(type, "loo")) {
-    folds <- as.list(seq_len(n_occ))
+
+  if (!is.null(fold_ids)) {
+    if (!type_missing && identical(type, "loo")) {
+      stop("Cannot specify both `fold_ids` and `type = 'loo'`.")
+    }
+    if (is.matrix(fold_ids) || is.factor(fold_ids) || is.list(fold_ids) ||
+        !is.numeric(fold_ids) || length(fold_ids) != n_occ ||
+        anyNA(fold_ids) || any(!is.finite(fold_ids)) ||
+        any(fold_ids != floor(fold_ids))) {
+      stop("`fold_ids` must be a finite integer vector of length nrow(env_occ).")
+    }
+    fids <- as.integer(fold_ids)
+    u_folds <- sort(unique(fids))
+    k_eff <- length(u_folds)
+    if (k_eff < 2L) {
+      stop("`fold_ids` must define at least 2 distinct folds.")
+    }
+    fold_id_zero <- match(fids, u_folds) - 1L
+    counts <- tabulate(fold_id_zero + 1L, nbins = k_eff)
+    if (any(counts < 1L) || any((n_occ - counts) < 2L)) {
+      stop("Every fold in `fold_ids` must leave at least 2 training observations.")
+    }
+    if (any((n_occ - counts) <= p_occ)) {
+      warning("One or more block-CV folds have n_train <= ncol(env_occ).", call. = FALSE)
+    }
+    type <- "block"
+  } else if (identical(type, "loo")) {
     k_eff <- n_occ
+    fold_id_zero <- seq_len(n_occ) - 1L
+    u_folds <- seq_len(n_occ)
   } else {
     if (!is.numeric(k) || length(k) != 1L || k < 2L || k > n_occ) {
       stop(sprintf("`k` must be an integer in [2, n_occ=%d].", n_occ))
@@ -364,8 +401,10 @@ cv_xnicher <- function(fit, env_occ, env_m = NULL,
       set.seed(seed_used)
     }
     perm <- sample.int(n_occ)
-    folds <- lapply(split(perm, cut(seq_along(perm), breaks = k_int, labels = FALSE)), sort)
+    groups <- cut(seq_along(perm), breaks = k_int, labels = FALSE)
+    fold_id_zero[perm] <- as.integer(groups) - 1L
     k_eff <- k_int
+    u_folds <- seq_len(k_eff)
   }
 
   wi_full <- if (likelihood %in% weighted_fams) {
@@ -380,99 +419,122 @@ cv_xnicher <- function(fit, env_occ, env_m = NULL,
     NULL
   }
 
-  theta_init <- fit$best$theta
-  per_fold <- vector("list", length(folds))
-  for (i in seq_along(folds)) {
-    test_idx <- folds[[i]]
-    train_idx <- setdiff(seq_len(n_occ), test_idx)
-    train_occ <- occ_mat[train_idx, , drop = FALSE]
-    test_occ <- occ_mat[test_idx, , drop = FALSE]
-    if (!is.null(colnames(occ_mat))) {
-      colnames(train_occ) <- colnames(occ_mat)
-      colnames(test_occ) <- colnames(occ_mat)
-    }
-
-    if (verbose) {
-      message(sprintf("[cv_xnicher] fold %d/%d (n_test = %d) ...", i, k_eff, length(test_idx)))
-    }
-
-    wi_train <- if (!is.null(wi_full)) {
-      list(
-        den_idx = wi_full$den_idx,
-        kde_idx = wi_full$kde_idx,
-        m_den = wi_full$m_den,
-        w_occ = wi_full$w_occ[train_idx],
-        w_den = wi_full$w_den,
-        n_m = wi_full$n_m
-      )
-    } else {
-      NULL
-    }
-
-    refit <- if (num_starts_cv == 1L) {
-      .cv_refit_fold(
-        theta_init, train_occ, env_m, likelihood, args,
-        wi_train = wi_train, ucminf_control = ucminf_control
-      )
-    } else {
-      sub <- optimize_niche(
-        env_occ = train_occ,
-        env_m = env_m,
-        num_starts = num_starts_cv,
-        breadth = args$breadth,
-        likelihood = likelihood,
-        grad = args$grad,
-        m_subsample = args$m_subsample,
-        m_kde_subsample = args$m_kde_subsample,
-        seed = if (is.null(seed)) NULL else seed + i,
-        warm_start = args$warm_start,
-        prior_log_sigma_lambda = args$prior_log_sigma_lambda,
-        prior_log_sigma_center = args$prior_log_sigma_center,
-        prior_mu_lambda = args$prior_mu_lambda,
-        prior_mu_center = args$prior_mu_center,
-        prior_alpha_lambda = args$prior_alpha_lambda,
-        control = args$control,
-        verbose = FALSE,
-        eta = args$eta
-      )
-      list(theta = sub$best$theta, convergence = sub$best$convergence)
-    }
-
-    wi_score <- if (!is.null(wi_full)) {
-      list(
-        den_idx = wi_full$den_idx,
-        kde_idx = wi_full$kde_idx,
-        m_den = wi_full$m_den,
-        w_occ = wi_full$w_occ[test_idx],
-        w_den = wi_full$w_den,
-        n_m = wi_full$n_m
-      )
-    } else {
-      NULL
-    }
-
-    score <- tryCatch(
-      .compute_unpenalised_loglik(
-        theta = refit$theta,
-        likelihood = likelihood,
-        env_occ = test_occ,
-        env_m = env_m,
-        weighted_inputs = wi_score,
-        eta = args$eta
-      ),
-      error = function(e) NA_real_
-    )
-
-    per_fold[[i]] <- data.frame(
-      fold = i,
-      n_test = length(test_idx),
-      loglik_test = score,
-      convergence = refit$convergence,
-      stringsAsFactors = FALSE
-    )
+  m_den_ptr <- if (!is.null(wi_full)) {
+    wi_full$m_den
+  } else if (identical(likelihood, "unweighted") && !is.null(env_m)) {
+    m_tmp <- as.matrix(env_m)
+    storage.mode(m_tmp) <- "double"
+    m_tmp
+  } else {
+    NULL
   }
 
-  per_fold_df <- do.call(rbind, per_fold)
+  is_skew_family <- likelihood %in% c(
+    "skew_normal", "skew_normal_weighted",
+    "skew_t", "skew_t_weighted",
+    "ncst", "ncst_weighted",
+    "power_exp_skew", "power_exp_skew_weighted",
+    "shifted_ncst", "shifted_ncst_weighted"
+  )
+  is_skew_t_family <- likelihood %in% c("skew_t", "skew_t_weighted", "ncst", "ncst_weighted")
+  is_power_exp_family <- likelihood %in% c("power_exp_skew", "power_exp_skew_weighted")
+  is_shifted_ncst_family <- likelihood %in% c("shifted_ncst", "shifted_ncst_weighted")
+
+  theta_init <- as.numeric(fit$best$theta)
+  n_theta <- length(theta_init)
+  mu_centers_mat <- matrix(0.0, nrow = p_occ, ncol = k_eff)
+  ls_centers_mat <- matrix(0.0, nrow = p_occ, ncol = k_eff)
+  starts_all_mat <- matrix(0.0, nrow = n_theta, ncol = k_eff * num_starts_cv)
+  quant_vec <- c(args$breadth, 0.5, 1.0 - args$breadth)
+
+  for (f in seq_len(k_eff)) {
+    tr_mask <- (fold_id_zero != (f - 1L))
+    tr_occ <- occ_mat[tr_mask, , drop = FALSE]
+    if (isTRUE(args$user_supplied_mu_center)) {
+      mu_centers_mat[, f] <- as.numeric(args$prior_mu_center)
+    } else {
+      mu_centers_mat[, f] <- colMeans(tr_occ, na.rm = TRUE)
+    }
+    if (isTRUE(args$user_supplied_ls_center)) {
+      ls_centers_mat[, f] <- as.numeric(args$prior_log_sigma_center)
+    } else {
+      sds_tr <- apply(tr_occ, 2L, stats::sd, na.rm = TRUE)
+      sds_tr[!is.finite(sds_tr) | sds_tr <= 0.0] <- 1.0
+      ls_centers_mat[, f] <- log(pmax(sds_tr, 1e-6))
+    }
+
+    if (num_starts_cv == 1L) {
+      starts_all_mat[, f] <- theta_init
+    } else {
+      st_df <- start_theta_multiple(
+        env_data = tr_occ,
+        num_starts = num_starts_cv,
+        quant_vec = quant_vec,
+        method = "sobol",
+        skew = is_skew_family,
+        skew_t = is_skew_t_family,
+        power_exp = is_power_exp_family,
+        shifted_ncst = is_shifted_ncst_family
+      )
+      col_start <- (f - 1L) * num_starts_cv + 1L
+      col_end <- f * num_starts_cv
+      starts_all_mat[, col_start:col_end] <- t(as.matrix(st_df))
+      starts_all_mat[, col_start] <- theta_init
+    }
+  }
+
+  base_ctrl <- list(grtol = 1e-4, xtol = 1e-8, stepmax = 5.0, maxeval = 500L, gradstep = c(1e-6, 1e-8))
+  if (!is.null(args$control)) base_ctrl <- utils::modifyList(base_ctrl, args$control)
+  ctrl <- utils::modifyList(base_ctrl, ucminf_control)
+  gs <- if (!is.null(ctrl$gradstep)) as.numeric(ctrl$gradstep) else c(1e-6, 1e-8)
+
+  lik_code <- .lik_code_from_name(likelihood)
+  grad_code <- switch(args$grad, analytic = 0L, central = 1L, forward = 2L, 0L)
+  pvl <- if (!is.null(args$prior_v_lambda)) as.numeric(args$prior_v_lambda) else 0.0
+  prl <- if (!is.null(args$prior_log_r_lambda)) as.numeric(args$prior_log_r_lambda) else 0.0
+  pbl <- if (!is.null(args$prior_beta_lambda)) as.numeric(args$prior_beta_lambda) else 0.0
+  pdl <- if (!is.null(args$prior_delta_lambda)) as.numeric(args$prior_delta_lambda) else 0.0
+
+  if (verbose) {
+    message(sprintf("[cv_xnicher] running %d folds x %d starts (threads = %d) ...",
+                    k_eff, num_starts_cv, as.integer(threads)))
+  }
+
+  cv_res <- .Call(
+    C_xnicherrust_cv_batch,
+    lik_code,
+    grad_code,
+    as.integer(fold_id_zero),
+    as.integer(k_eff),
+    starts_all_mat,
+    occ_mat,
+    m_den_ptr,
+    if (!is.null(wi_full)) wi_full$w_occ else NULL,
+    if (!is.null(wi_full)) wi_full$w_den else NULL,
+    as.numeric(args$eta),
+    gs,
+    mu_centers_mat,
+    as.numeric(args$prior_mu_lambda),
+    ls_centers_mat,
+    as.numeric(args$prior_log_sigma_lambda),
+    pvl,
+    as.numeric(args$prior_alpha_lambda),
+    prl,
+    as.numeric(c(pbl, pdl)),
+    as.numeric(c(ctrl$grtol, ctrl$xtol, ctrl$stepmax, ctrl$maxeval, as.integer(threads)))
+  )
+
+  test_ll <- as.numeric(cv_res$test_loglik)
+  test_ll[!is.finite(test_ll)] <- NA_real_
+  per_fold_df <- data.frame(
+    fold = seq_len(k_eff),
+    fold_id = u_folds,
+    n_test = as.integer(cv_res$n_test),
+    loglik_test = test_ll,
+    convergence = as.integer(cv_res$convergence),
+    stringsAsFactors = FALSE
+  )
+
   n_failed <- sum(is.na(per_fold_df$loglik_test))
   if (n_failed > 0L) {
     warning(n_failed, " fold(s) returned NA and were excluded from the cross-validation log-likelihood.")
@@ -493,7 +555,7 @@ cv_xnicher <- function(fit, env_occ, env_m = NULL,
 
 print.xnicher_cv <- function(x, ...) {
   cat("-- xnicher_cv result --\n")
-  cat("  Type     :", x$type, if (identical(x$type, "kfold")) paste0("(k = ", x$k, ")") else "", "\n")
+  cat("  Type     :", x$type, if (x$type %in% c("kfold", "block")) paste0("(k = ", x$k, ")") else "", "\n")
   cat("  Family   :", x$likelihood, "\n")
   cat("  Folds    :", nrow(x$per_fold), "\n")
   cat("  CV loglik:", round(x$cv_loglik, 4L), "(per-occ:", round(x$cv_loglik_mean, 4L), ")\n")

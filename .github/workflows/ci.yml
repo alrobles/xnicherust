@@ -59,7 +59,7 @@ jobs:
       - name: Install ucminfrust dependency
         shell: bash
         run: |
-          git clone --depth 1 --branch v0.2.0 https://github.com/alrobles/ucminfrust.git "$RUNNER_TEMP/ucminfrust"
+          git clone --depth 1 --branch v0.3.0 https://github.com/alrobles/ucminfrust.git "$RUNNER_TEMP/ucminfrust"
           R CMD INSTALL "$RUNNER_TEMP/ucminfrust"
 
       - name: Build and R CMD check --as-cran --no-manual

@@ -92,16 +92,136 @@
     skew_t_weighted = loglik_niche_skew_t_weighted(theta, occ_mat, m_den, w_occ, w_den, eta = eta),
     ncst = loglik_niche_ncst(theta, occ_mat, eta = eta),
     ncst_weighted = loglik_niche_ncst_weighted(theta, occ_mat, m_den, w_occ, w_den, eta = eta),
+    power_exp_skew = loglik_niche_power_exp_skew(theta, occ_mat, eta = eta),
+    power_exp_skew_weighted = loglik_niche_power_exp_skew_weighted(theta, occ_mat, m_den, w_occ, w_den, eta = eta),
+    shifted_ncst = loglik_niche_shifted_ncst(theta, occ_mat, eta = eta),
+    shifted_ncst_weighted = loglik_niche_shifted_ncst_weighted(theta, occ_mat, m_den, w_occ, w_den, eta = eta),
     stop("Unsupported likelihood: ", likelihood)
   )
   -as.numeric(neg)
 }
 
+.build_penalty_diag <- function(likelihood, p, K,
+                                prior_mu_lambda, prior_log_sigma_center,
+                                prior_log_sigma_lambda, prior_v_lambda,
+                                prior_alpha_lambda, prior_log_r_lambda,
+                                prior_beta_lambda, prior_delta_lambda) {
+  n_v <- as.integer(p * (p - 1L) / 2L)
+  p_diag <- rep(0.0, K)
+  is_ridge_weighted <- likelihood %in% c(
+    "weighted", "skew_normal_weighted", "skew_t_weighted",
+    "ncst_weighted", "power_exp_skew_weighted", "shifted_ncst_weighted"
+  )
+  has_prior <- is_ridge_weighted || likelihood %in% c(
+    "skew_normal", "skew_t", "ncst", "power_exp_skew", "shifted_ncst"
+  )
+  if (!has_prior) return(p_diag)
+
+  if (is_ridge_weighted && prior_mu_lambda > 0.0 && length(prior_log_sigma_center) == p) {
+    p_diag[seq_len(p)] <- 2.0 * prior_mu_lambda * exp(-2.0 * prior_log_sigma_center)
+  }
+  if (is_ridge_weighted && prior_log_sigma_lambda > 0.0) {
+    p_diag[p + seq_len(p)] <- 2.0 * prior_log_sigma_lambda
+  }
+  if (n_v > 0L && prior_v_lambda > 0.0) {
+    p_diag[2L * p + seq_len(n_v)] <- 2.0 * prior_v_lambda
+  }
+  if (likelihood %in% c(
+    "skew_normal", "skew_normal_weighted",
+    "skew_t", "skew_t_weighted",
+    "ncst", "ncst_weighted",
+    "power_exp_skew", "power_exp_skew_weighted",
+    "shifted_ncst", "shifted_ncst_weighted"
+  ) && prior_alpha_lambda > 0.0) {
+    p_diag[2L * p + n_v + seq_len(p)] <- 2.0 * prior_alpha_lambda
+  }
+  if (likelihood %in% c(
+    "skew_t", "skew_t_weighted", "ncst", "ncst_weighted",
+    "shifted_ncst", "shifted_ncst_weighted"
+  ) && prior_log_r_lambda > 0.0) {
+    p_diag[3L * p + n_v + 1L] <- 2.0 * prior_log_r_lambda
+  }
+  if (likelihood %in% c("power_exp_skew", "power_exp_skew_weighted") && prior_beta_lambda > 0.0) {
+    p_diag[3L * p + n_v + 1L] <- 2.0 * prior_beta_lambda
+  }
+  if (likelihood %in% c("shifted_ncst", "shifted_ncst_weighted") && prior_delta_lambda > 0.0) {
+    p_diag[3L * p + n_v + 1L + seq_len(p)] <- 2.0 * prior_delta_lambda
+  }
+  p_diag
+}
+
+.compute_df_eff <- function(best, likelihood, occ_mat, m_den_ptr,
+                            w_occ, w_den, eta,
+                            prior_mu_center, prior_mu_lambda,
+                            prior_log_sigma_center, prior_log_sigma_lambda,
+                            prior_v_lambda, prior_alpha_lambda,
+                            prior_log_r_lambda, prior_beta_lambda,
+                            prior_delta_lambda) {
+  theta <- best$theta
+  K <- length(theta)
+  if (K < 1L || any(!is.finite(theta)) || !is.finite(best$loglik_unpenalised)) {
+    return(NA_real_)
+  }
+  p <- ncol(occ_mat)
+  p_diag <- .build_penalty_diag(
+    likelihood = likelihood, p = p, K = K,
+    prior_mu_lambda = prior_mu_lambda,
+    prior_log_sigma_center = prior_log_sigma_center,
+    prior_log_sigma_lambda = prior_log_sigma_lambda,
+    prior_v_lambda = prior_v_lambda,
+    prior_alpha_lambda = prior_alpha_lambda,
+    prior_log_r_lambda = prior_log_r_lambda,
+    prior_beta_lambda = prior_beta_lambda,
+    prior_delta_lambda = prior_delta_lambda
+  )
+  if (all(p_diag == 0.0)) {
+    return(as.numeric(K))
+  }
+  k_unpen <- sum(p_diag == 0.0)
+  lik_code <- .lik_code_from_name(likelihood)
+  H_pen <- .Call(
+    C_xnicherrust_pen_hessian,
+    lik_code,
+    as.numeric(theta),
+    occ_mat,
+    m_den_ptr,
+    if (is.null(w_occ)) NULL else as.numeric(w_occ),
+    if (is.null(w_den)) NULL else as.numeric(w_den),
+    as.numeric(eta),
+    if (is.null(prior_mu_center)) NULL else as.numeric(prior_mu_center),
+    as.numeric(prior_mu_lambda),
+    if (is.null(prior_log_sigma_center)) NULL else as.numeric(prior_log_sigma_center),
+    as.numeric(prior_log_sigma_lambda),
+    as.numeric(prior_v_lambda),
+    as.numeric(prior_alpha_lambda),
+    as.numeric(prior_log_r_lambda),
+    as.numeric(prior_beta_lambda),
+    as.numeric(prior_delta_lambda)
+  )
+  if (any(!is.finite(H_pen))) {
+    warning("Penalized Hessian is non-finite at optimum; setting `df_eff = NA_real_`.", call. = FALSE)
+    return(NA_real_)
+  }
+  P_mat <- diag(p_diag, nrow = K, ncol = K)
+  H_unpen <- 0.5 * (H_pen + t(H_pen)) - P_mat
+  eig <- eigen(H_unpen, symmetric = TRUE)
+  mu_psd <- pmax(as.numeric(eig$values), 0.0)
+  eps <- 1e-12 * max(1.0, max(abs(H_pen)))
+  H_psd <- eig$vectors %*% diag(mu_psd + eps, nrow = K, ncol = K) %*% t(eig$vectors) + P_mat
+  sol <- tryCatch(solve(H_psd, P_mat), error = function(e) NULL)
+  if (is.null(sol) || any(!is.finite(sol))) {
+    return(NA_real_)
+  }
+  df_val <- as.numeric(K) - sum(diag(sol))
+  max(as.numeric(k_unpen), min(as.numeric(K), df_val))
+}
+
 .run_warm_start <- function(warm_start, is_weighted_family,
                             is_skew_family, is_skew_t_family,
+                            is_power_exp_family, is_shifted_ncst_family,
                             env_occ, num_starts, breadth,
                             grad, seed, control, verbose,
-                            p_occ, starts_list, eta) {
+                            p_occ, starts_list, eta, threads = 1L) {
   po_anchor_mu <- NULL
   po_anchor_log_sigma <- NULL
 
@@ -121,7 +241,7 @@
       num_starts = min(20L, as.integer(num_starts)),
       breadth = breadth,
       likelihood = "presence_only",
-      grad = if (identical(grad, "auto")) "central" else grad,
+      grad = if (identical(grad, "auto")) "analytic" else grad,
       seed = seed,
       warm_start = FALSE,
       prior_log_sigma_lambda = 0.0,
@@ -129,7 +249,8 @@
       prior_alpha_lambda = 0.0,
       control = control,
       verbose = FALSE,
-      eta = eta
+      eta = eta,
+      threads = threads
     ),
     error = function(e) {
       warning("Warm-start presence-only fit failed: ", conditionMessage(e),
@@ -147,8 +268,16 @@
     n_pad <- target_len - length(warm_theta)
     if (is_skew_family && n_pad > 0L) {
       pad_alpha <- rep(0.0, p_occ)
-      pad_log_r <- if (is_skew_t_family) log(10.0) else numeric(0L)
-      pad <- c(pad_alpha, pad_log_r)[seq_len(n_pad)]
+      pad_tail <- if (is_shifted_ncst_family) {
+        c(log(10.0), rep(0.0, p_occ))
+      } else if (is_skew_t_family) {
+        log(10.0)
+      } else if (is_power_exp_family) {
+        log(0.5)
+      } else {
+        numeric(0L)
+      }
+      pad <- c(pad_alpha, pad_tail)[seq_len(n_pad)]
       warm_theta <- c(warm_theta, pad)
     }
     if (length(warm_theta) == target_len) {
@@ -205,14 +334,27 @@
   list(prior_log_sigma_center = ls_center, prior_mu_center = mu_center)
 }
 
-.compile_solutions <- function(results) {
+.compile_solutions_batch <- function(batch_res, starts_list) {
+  S <- length(starts_list)
+  pnames <- names(starts_list[[1L]])
+  par_mat <- batch_res$par
+  val_vec <- as.numeric(batch_res$value)
+  conv_vec <- as.integer(batch_res$convergence)
+
+  full_par <- vector("list", S)
+  for (i in seq_len(S)) {
+    v <- as.numeric(par_mat[, i])
+    if (!is.null(pnames)) names(v) <- pnames
+    full_par[[i]] <- v
+  }
+  logliks <- ifelse(is.finite(val_vec), -val_vec, -Inf)
   solutions <- data.frame(
-    start_id = seq_along(results),
-    loglik = vapply(results, function(x) as.numeric(x$loglik), numeric(1L)),
-    convergence = vapply(results, function(x) as.integer(x$convergence), integer(1L)),
+    start_id = seq_len(S),
+    loglik = logliks,
+    convergence = conv_vec,
     stringsAsFactors = FALSE
   )
-  solutions$full_par <- lapply(results, function(x) x$theta)
+  solutions$full_par <- full_par
 
   ord <- order(solutions$loglik, decreasing = TRUE)
   solutions <- solutions[ord, , drop = FALSE]
@@ -248,7 +390,10 @@
   )
   best$nobs <- nrow(env_occ)
   best$env_occ_fingerprint <- .env_fingerprint(env_occ)
-  best$env_m_fingerprint <- if (likelihood %in% c("presence_only", "skew_normal", "skew_t", "ncst")) {
+  best$env_m_fingerprint <- if (likelihood %in% c(
+    "presence_only", "skew_normal", "skew_t", "ncst",
+    "power_exp_skew", "shifted_ncst"
+  )) {
     NULL
   } else {
     .env_fingerprint(env_m)
@@ -269,6 +414,10 @@ optimize_niche <- function(env_occ,
                                           "skew_t_weighted",
                                           "ncst",
                                           "ncst_weighted",
+                                          "power_exp_skew",
+                                          "power_exp_skew_weighted",
+                                          "shifted_ncst",
+                                          "shifted_ncst_weighted",
                                           "unweighted"),
                            grad = c("auto", "analytic", "central", "forward"),
                            m_subsample = NULL,
@@ -282,7 +431,12 @@ optimize_niche <- function(env_occ,
                            prior_alpha_lambda = 0.1,
                            control = list(),
                            verbose = FALSE,
-                           eta = 1.0) {
+                           eta = 1.0,
+                           prior_v_lambda = 0.0,
+                           prior_log_r_lambda = 0.0,
+                           prior_beta_lambda = 0.25,
+                           prior_delta_lambda = 0.5,
+                           threads = 1L) {
   if (!missing(likelihood) && is.character(likelihood) &&
       length(likelihood) == 1L && identical(likelihood, "kde_bias_corrected")) {
     likelihood <- "ip_weighted"
@@ -292,23 +446,32 @@ optimize_niche <- function(env_occ,
 
   is_weighted_family <- likelihood %in% c(
     "ip_weighted", "weighted", "skew_normal_weighted",
-    "skew_t_weighted", "ncst_weighted"
+    "skew_t_weighted", "ncst_weighted",
+    "power_exp_skew_weighted", "shifted_ncst_weighted"
   )
   is_ridge_weighted <- likelihood %in% c(
-    "weighted", "skew_normal_weighted", "skew_t_weighted", "ncst_weighted"
+    "weighted", "skew_normal_weighted", "skew_t_weighted", "ncst_weighted",
+    "power_exp_skew_weighted", "shifted_ncst_weighted"
   )
   uses_env_m <- is_weighted_family || identical(likelihood, "unweighted")
   is_skew_family <- likelihood %in% c(
     "skew_normal", "skew_normal_weighted",
     "skew_t", "skew_t_weighted",
-    "ncst", "ncst_weighted"
+    "ncst", "ncst_weighted",
+    "power_exp_skew", "power_exp_skew_weighted",
+    "shifted_ncst", "shifted_ncst_weighted"
   )
   is_skew_t_family <- likelihood %in% c(
     "skew_t", "skew_t_weighted", "ncst", "ncst_weighted"
   )
+  is_power_exp_family <- likelihood %in% c("power_exp_skew", "power_exp_skew_weighted")
+  is_shifted_ncst_family <- likelihood %in% c("shifted_ncst", "shifted_ncst_weighted")
 
   if (!is.numeric(eta) || length(eta) != 1L || !is.finite(eta) || eta <= 0.0) {
     stop("`eta` must be a single positive finite number.")
+  }
+  if (!is.numeric(threads) || length(threads) != 1L || !is.finite(threads) || threads < 0L) {
+    stop("`threads` must be a single non-negative integer.")
   }
 
   occ_mat <- as.matrix(env_occ)
@@ -346,7 +509,11 @@ optimize_niche <- function(env_occ,
   for (pair in list(
     list(val = prior_log_sigma_lambda, nm = "prior_log_sigma_lambda"),
     list(val = prior_mu_lambda, nm = "prior_mu_lambda"),
-    list(val = prior_alpha_lambda, nm = "prior_alpha_lambda")
+    list(val = prior_v_lambda, nm = "prior_v_lambda"),
+    list(val = prior_alpha_lambda, nm = "prior_alpha_lambda"),
+    list(val = prior_log_r_lambda, nm = "prior_log_r_lambda"),
+    list(val = prior_beta_lambda, nm = "prior_beta_lambda"),
+    list(val = prior_delta_lambda, nm = "prior_delta_lambda")
   )) {
     if (!is.numeric(pair$val) || length(pair$val) != 1L || !is.finite(pair$val) || pair$val < 0.0) {
       stop(sprintf("`%s` must be a single non-negative finite number.", pair$nm))
@@ -363,11 +530,13 @@ optimize_niche <- function(env_occ,
     }
   }
 
-  resolved_grad <- if (identical(grad, "auto")) {
-    "analytic"
-  } else {
-    grad
-  }
+  resolved_grad <- if (identical(grad, "auto")) "analytic" else grad
+  grad_code <- switch(
+    resolved_grad,
+    analytic = 0L,
+    central = 1L,
+    forward = 2L
+  )
 
   quant_vec <- c(breadth, 0.5, 1.0 - breadth)
   starts_df <- start_theta_multiple(
@@ -376,7 +545,9 @@ optimize_niche <- function(env_occ,
     quant_vec = quant_vec,
     method = "sobol",
     skew = is_skew_family,
-    skew_t = is_skew_t_family
+    skew_t = is_skew_t_family,
+    power_exp = is_power_exp_family,
+    shifted_ncst = is_shifted_ncst_family
   )
   starts_list <- lapply(seq_len(nrow(starts_df)), function(i) {
     v <- as.numeric(starts_df[i, , drop = TRUE])
@@ -394,7 +565,6 @@ optimize_niche <- function(env_occ,
   )
   ctrl <- utils::modifyList(default_ctrl, control)
   if (!is.null(ctrl$maxeval)) ctrl$maxeval <- as.integer(ctrl$maxeval)
-  if (is.null(ctrl$grad)) ctrl$grad <- "central"
   if (is.null(ctrl$gradstep)) ctrl$gradstep <- c(1e-6, 1e-8)
 
   weighted_inputs <- NULL
@@ -413,6 +583,8 @@ optimize_niche <- function(env_occ,
     is_weighted_family = is_ridge_weighted,
     is_skew_family = is_skew_family,
     is_skew_t_family = is_skew_t_family,
+    is_power_exp_family = is_power_exp_family,
+    is_shifted_ncst_family = is_shifted_ncst_family,
     env_occ = occ_mat,
     num_starts = num_starts,
     breadth = breadth,
@@ -422,7 +594,8 @@ optimize_niche <- function(env_occ,
     verbose = verbose,
     p_occ = p_occ,
     starts_list = starts_list,
-    eta = eta
+    eta = eta,
+    threads = threads
   )
   starts_list <- ws$starts_list
 
@@ -442,7 +615,11 @@ optimize_niche <- function(env_occ,
 
   plsl <- if (is_ridge_weighted) as.numeric(prior_log_sigma_lambda) else 0.0
   pml <- if (is_ridge_weighted) as.numeric(prior_mu_lambda) else 0.0
+  pvl <- as.numeric(prior_v_lambda)
   pal <- if (is_skew_family) as.numeric(prior_alpha_lambda) else 0.0
+  prl <- if (is_skew_t_family || is_shifted_ncst_family) as.numeric(prior_log_r_lambda) else 0.0
+  pbl <- if (is_power_exp_family) as.numeric(prior_beta_lambda) else 0.0
+  pdl <- if (is_shifted_ncst_family) as.numeric(prior_delta_lambda) else 0.0
   plsc <- if (plsl > 0.0) as.numeric(ls_center) else NULL
   pmc <- if (pml > 0.0) as.numeric(mu_center) else NULL
 
@@ -453,45 +630,41 @@ optimize_niche <- function(env_occ,
   } else {
     NULL
   }
+  w_occ_ptr <- if (!is.null(weighted_inputs)) weighted_inputs$w_occ else NULL
+  w_den_ptr <- if (!is.null(weighted_inputs)) weighted_inputs$w_den else NULL
 
-  xptr <- create_niche_obj_ptr(
-    env_occ = occ_mat,
-    M_den = m_den_ptr,
-    w_occ = if (!is.null(weighted_inputs)) weighted_inputs$w_occ else NULL,
-    w_den = if (!is.null(weighted_inputs)) weighted_inputs$w_den else NULL,
-    eta = eta,
-    likelihood = likelihood,
-    grad = resolved_grad,
-    gradstep = ctrl$gradstep,
-    prior_log_sigma_center = plsc,
-    prior_log_sigma_lambda = plsl,
-    prior_mu_center = pmc,
-    prior_mu_lambda = pml,
-    prior_alpha_lambda = pal
+  starts_mat <- do.call(cbind, lapply(starts_list, as.numeric))
+  storage.mode(starts_mat) <- "double"
+  if (any(!is.finite(starts_mat))) stop("All starting parameters must be finite")
+
+  lik_code <- .lik_code_from_name(likelihood)
+  ctrl_vec <- as.numeric(c(ctrl$grtol, ctrl$xtol, ctrl$stepmax, ctrl$maxeval))
+
+  batch_res <- .Call(
+    C_xnicherrust_optimize_batch,
+    lik_code,
+    grad_code,
+    starts_mat,
+    occ_mat,
+    m_den_ptr,
+    w_occ_ptr,
+    w_den_ptr,
+    as.numeric(eta),
+    as.numeric(ctrl$gradstep),
+    pmc,
+    pml,
+    plsc,
+    plsl,
+    pvl,
+    pal,
+    prl,
+    pbl,
+    pdl,
+    ctrl_vec,
+    as.integer(threads)
   )
 
-  con <- do.call(ucminfrust::ucminf_control, ctrl)
-  results <- vector("list", length(starts_list))
-  for (i in seq_along(starts_list)) {
-    if (verbose) message(sprintf("Start %d / %d", i, length(starts_list)))
-    param <- as.numeric(starts_list[[i]])
-    pnames <- names(starts_list[[i]])
-    if (any(!is.finite(param))) stop("All starting parameters must be finite")
-    out_i <- tryCatch({
-      res <- ucminfrust::ucminf_xptr(par = param, xptr = xptr, control = con)
-      par_v <- as.numeric(res$par)
-      if (!is.null(pnames)) names(par_v) <- pnames
-      conv_v <- if (is.null(res$convergence)) NA_integer_ else as.integer(res$convergence)
-      list(theta = par_v, loglik = -as.numeric(res$value), convergence = conv_v)
-    }, error = function(e) {
-      par_v <- param
-      if (!is.null(pnames)) names(par_v) <- pnames
-      list(theta = par_v, loglik = -Inf, convergence = NA_integer_)
-    })
-    results[[i]] <- out_i
-  }
-
-  compiled <- .compile_solutions(results)
+  compiled <- .compile_solutions_batch(batch_res, starts_list)
   solutions <- compiled$solutions
   best <- .build_ic_payload(
     best = compiled$best,
@@ -501,6 +674,36 @@ optimize_niche <- function(env_occ,
     weighted_inputs = weighted_inputs,
     eta = eta
   )
+
+  df_eff <- .compute_df_eff(
+    best = best,
+    likelihood = likelihood,
+    occ_mat = occ_mat,
+    m_den_ptr = m_den_ptr,
+    w_occ = w_occ_ptr,
+    w_den = w_den_ptr,
+    eta = eta,
+    prior_mu_center = pmc,
+    prior_mu_lambda = pml,
+    prior_log_sigma_center = plsc,
+    prior_log_sigma_lambda = plsl,
+    prior_v_lambda = pvl,
+    prior_alpha_lambda = pal,
+    prior_log_r_lambda = prl,
+    prior_beta_lambda = pbl,
+    prior_delta_lambda = pdl
+  )
+  best$df_eff <- df_eff
+  best$AIC_eff <- if (is.finite(df_eff) && is.finite(best$loglik_unpenalised)) {
+    -2.0 * best$loglik_unpenalised + 2.0 * df_eff
+  } else {
+    NA_real_
+  }
+  best$BIC_eff <- if (is.finite(df_eff) && is.finite(best$loglik_unpenalised)) {
+    -2.0 * best$loglik_unpenalised + log(best$nobs) * df_eff
+  } else {
+    NA_real_
+  }
 
   fit_args <- list(
     num_starts = num_starts,
@@ -515,13 +718,20 @@ optimize_niche <- function(env_occ,
     prior_log_sigma_center = ls_center,
     prior_mu_lambda = pml,
     prior_mu_center = mu_center,
+    prior_v_lambda = pvl,
     prior_alpha_lambda = pal,
+    prior_log_r_lambda = prl,
+    prior_beta_lambda = pbl,
+    prior_delta_lambda = pdl,
+    user_supplied_mu_center = !is.null(prior_mu_center),
+    user_supplied_ls_center = !is.null(prior_log_sigma_center),
     control = control,
     eta = eta
   )
 
   if (verbose) {
-    message(sprintf("Best log-likelihood: %.6f (convergence = %d)", best$loglik, best$convergence))
+    message(sprintf("Best log-likelihood: %.6f (convergence = %d, df_eff = %.2f)",
+                    best$loglik, best$convergence, df_eff))
   }
 
   out <- new_xnicher(
@@ -532,6 +742,8 @@ optimize_niche <- function(env_occ,
     var_names = colnames(occ_mat),
     eta = eta
   )
+  out$df_eff <- df_eff
+  out$params <- .recover_niche_params(out)
   out$fit_args <- fit_args
   out
 }

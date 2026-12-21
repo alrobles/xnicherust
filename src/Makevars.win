@@ -3,13 +3,14 @@ RUST_TARGET_DIR = rust/target-build
 RUST_TARGET ?= x86_64-pc-windows-gnu
 RUST_LIB = libxnicherrust_static.a
 
-PKG_LIBS = $(RUST_LIB) -lm
+PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)
+PKG_LIBS = $(SHLIB_OPENMP_CFLAGS) $(RUST_LIB) -lm
 
 all: $(SHLIB)
 
 $(SHLIB): $(RUST_LIB)
 
-$(RUST_LIB): rust/src/lib.rs rust/src/math.rs rust/src/cvine.rs rust/src/kde.rs rust/src/suitability.rs rust/src/loglik.rs rust/src/loglik_skew.rs rust/src/quadrature.rs rust/src/loglik_grad_all.rs rust/src/sobol.rs
+$(RUST_LIB): rust/src/lib.rs rust/src/batch.rs rust/src/math.rs rust/src/cvine.rs rust/src/kde.rs rust/src/suitability.rs rust/src/suitability_mode.rs rust/src/simd_math.rs rust/src/loglik.rs rust/src/loglik_skew.rs rust/src/loglik_gen.rs rust/src/quadrature.rs rust/src/loglik_grad_all.rs rust/src/sobol.rs
 	RUSTFLAGS="-C panic=abort" cargo build --release --offline --target $(RUST_TARGET) --features no_std_static --manifest-path=$(RUST_MANIFEST) --target-dir=$(RUST_TARGET_DIR)
 	cp $(RUST_TARGET_DIR)/$(RUST_TARGET)/release/libxnicherrust.a $(RUST_LIB)
 	rm -rf $(RUST_TARGET_DIR)

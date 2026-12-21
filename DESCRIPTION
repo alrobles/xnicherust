@@ -1,7 +1,7 @@
 Package: xnicherrust
 Type: Package
 Title: Ecological Niche Ellipsoidal Kernels and Optimization in Rust
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: person("Angel L.", "Robles", email = "a.l.robles.fernandez@gmail.com", role = c("aut", "cre"))
 Description: Pure zero-dependency no_std Rust implementation of ellipsoidal
     ecological niche modeling kernels: LKJ C-vine Cholesky factorization,
@@ -19,8 +19,10 @@ URL: https://github.com/alrobles/xnicherrust
 BugReports: https://github.com/alrobles/xnicherrust/issues
 Imports:
     stats,
-    ucminfrust (>= 0.2.0),
+    ucminfrust (>= 0.3.0),
     utils
+LinkingTo:
+    ucminfrust (>= 0.3.0)
 Suggests:
     terra,
     xnicher

@@ -2,15 +2,19 @@
 
 #![cfg_attr(feature = "no_std_static", no_std)]
 
+pub mod batch;
 pub mod cvine;
 pub mod kde;
 pub mod loglik;
+pub mod loglik_gen;
 pub mod loglik_grad_all;
 pub mod loglik_skew;
 pub mod math;
 pub mod quadrature;
+pub mod simd_math;
 pub mod sobol;
 pub mod suitability;
+pub mod suitability_mode;
 
 use ::core::ffi::c_void;
 use ::core::slice;
@@ -20,6 +24,7 @@ use crate::kde::kde_gaussian;
 use crate::loglik::{
     loglik_presence_only, loglik_weighted_family, PriorParams, MAX_THETA, OPTIM_PENALTY,
 };
+use crate::loglik_gen::{loglik_power_exp_skew_family, loglik_shifted_ncst_family};
 use crate::loglik_grad_all::eval_loglik_and_grad_analytic;
 use crate::loglik_skew::{
     loglik_ncst, loglik_ncst_weighted, loglik_skew_normal, loglik_skew_normal_weighted,
@@ -53,7 +58,7 @@ pub struct NicheXptrCtx {
     pub n_occ: usize,
     pub n_den: usize,
     pub eta: f64,
-    pub lik_kind: i32,  // 2 = presence_only, 1 = ip_weighted, 3 = weighted
+    pub lik_kind: i32,  // 0..=13
     pub grad_mode: i32, // 0 = analytic, 1 = central, 2 = forward
     pub gradstep_rel: f64,
     pub gradstep_abs: f64,
@@ -65,7 +70,12 @@ pub struct NicheXptrCtx {
     pub mu_lambda: f64,
     pub log_sigma_center: *const f64,
     pub log_sigma_lambda: f64,
+    pub v_lambda: f64,
     pub alpha_lambda: f64,
+    pub log_r_center: f64,
+    pub log_r_lambda: f64,
+    pub beta_lambda: f64,
+    pub delta_lambda: f64,
     pub a_buf: *mut f64,
     pub x_pert: *mut f64,
 }
@@ -86,7 +96,12 @@ unsafe fn build_prior_params<'a>(ctx: &NicheXptrCtx) -> PriorParams<'a> {
         mu_lambda: ctx.mu_lambda,
         log_sigma_center: ls_c,
         log_sigma_lambda: ctx.log_sigma_lambda,
+        v_lambda: ctx.v_lambda,
         alpha_lambda: ctx.alpha_lambda,
+        log_r_center: ctx.log_r_center,
+        log_r_lambda: ctx.log_r_lambda,
+        beta_lambda: ctx.beta_lambda,
+        delta_lambda: ctx.delta_lambda,
     }
 }
 
@@ -98,13 +113,41 @@ fn eval_ctx_value(theta: &[f64], ctx: &NicheXptrCtx, a_buf: &mut [f64]) -> f64 {
         4 => loglik_skew_normal(theta, env_occ, ctx.n_occ, ctx.p, ctx.eta, &pp),
         6 => loglik_skew_t(theta, env_occ, ctx.n_occ, ctx.p, ctx.eta, &pp),
         8 => loglik_ncst(theta, env_occ, ctx.n_occ, ctx.p, ctx.eta, &pp),
+        10 => loglik_power_exp_skew_family(
+            theta,
+            env_occ,
+            ctx.n_occ,
+            &[],
+            0,
+            &[],
+            &[],
+            ctx.p,
+            ctx.eta,
+            false,
+            &pp,
+            a_buf,
+        ),
+        12 => loglik_shifted_ncst_family(
+            theta,
+            env_occ,
+            ctx.n_occ,
+            &[],
+            0,
+            &[],
+            &[],
+            ctx.p,
+            ctx.eta,
+            false,
+            &pp,
+            a_buf,
+        ),
         0 => {
             let m_den = unsafe { slice::from_raw_parts(ctx.m_den, ctx.n_den * ctx.p) };
             loglik_unweighted(
                 theta, env_occ, ctx.n_occ, m_den, ctx.n_den, ctx.p, ctx.eta, a_buf,
             )
         }
-        1 | 3 | 5 | 7 | 9 => {
+        1 | 3 | 5 | 7 | 9 | 11 | 13 => {
             let m_den = unsafe { slice::from_raw_parts(ctx.m_den, ctx.n_den * ctx.p) };
             let w_occ = unsafe { slice::from_raw_parts(ctx.w_occ, ctx.n_occ) };
             let w_den = unsafe { slice::from_raw_parts(ctx.w_den, ctx.n_den) };
@@ -131,9 +174,17 @@ fn eval_ctx_value(theta: &[f64], ctx: &NicheXptrCtx, a_buf: &mut [f64]) -> f64 {
                     theta, env_occ, ctx.n_occ, m_den, ctx.n_den, w_occ, w_den, ctx.p, ctx.eta, &pp,
                     a_buf,
                 ),
-                _ => loglik_ncst_weighted(
+                9 => loglik_ncst_weighted(
                     theta, env_occ, ctx.n_occ, m_den, ctx.n_den, w_occ, w_den, ctx.p, ctx.eta, &pp,
                     a_buf,
+                ),
+                11 => loglik_power_exp_skew_family(
+                    theta, env_occ, ctx.n_occ, m_den, ctx.n_den, w_occ, w_den, ctx.p, ctx.eta,
+                    true, &pp, a_buf,
+                ),
+                _ => loglik_shifted_ncst_family(
+                    theta, env_occ, ctx.n_occ, m_den, ctx.n_den, w_occ, w_den, ctx.p, ctx.eta,
+                    true, &pp, a_buf,
                 ),
             }
         }
@@ -352,70 +403,21 @@ pub unsafe extern "C" fn xnicherrust_eval_loglik_c(
     } else {
         unsafe { slice::from_raw_parts(log_sigma_center, p) }
     };
-    let pp = PriorParams {
-        mu_center: mu_c,
-        mu_lambda,
-        log_sigma_center: ls_c,
-        log_sigma_lambda,
-        alpha_lambda,
+    let mut pp = PriorParams::none();
+    pp.mu_center = mu_c;
+    pp.mu_lambda = mu_lambda;
+    pp.log_sigma_center = ls_c;
+    pp.log_sigma_lambda = log_sigma_lambda;
+    pp.alpha_lambda = alpha_lambda;
+
+    let mut local_ab = [0.0f64; 1];
+    let ab = if a_buf.is_null() || n_den == 0 {
+        &mut local_ab[..0]
+    } else {
+        unsafe { slice::from_raw_parts_mut(a_buf, n_den) }
     };
 
     let eval_one = |th_x: &[f64]| -> f64 {
-        match lik_kind {
-            2 => loglik_presence_only(th_x, occ, n_occ, p, eta),
-            4 => loglik_skew_normal(th_x, occ, n_occ, p, eta, &pp),
-            6 => loglik_skew_t(th_x, occ, n_occ, p, eta, &pp),
-            8 => loglik_ncst(th_x, occ, n_occ, p, eta, &pp),
-            0 => {
-                if m_den.is_null() || a_buf.is_null() {
-                    return OPTIM_PENALTY;
-                }
-                let md = unsafe { slice::from_raw_parts(m_den, n_den * p) };
-                let ab = unsafe { slice::from_raw_parts_mut(a_buf, n_den) };
-                loglik_unweighted(th_x, occ, n_occ, md, n_den, p, eta, ab)
-            }
-            1 | 3 | 5 | 7 | 9 => {
-                if m_den.is_null() || w_occ.is_null() || w_den.is_null() || a_buf.is_null() {
-                    return OPTIM_PENALTY;
-                }
-                let md = unsafe { slice::from_raw_parts(m_den, n_den * p) };
-                let wo = unsafe { slice::from_raw_parts(w_occ, n_occ) };
-                let wd = unsafe { slice::from_raw_parts(w_den, n_den) };
-                let ab = unsafe { slice::from_raw_parts_mut(a_buf, n_den) };
-                match lik_kind {
-                    1 | 3 => loglik_weighted_family(
-                        th_x,
-                        occ,
-                        n_occ,
-                        md,
-                        n_den,
-                        wo,
-                        wd,
-                        p,
-                        eta,
-                        lik_kind == 3,
-                        &pp,
-                        ab,
-                    ),
-                    5 => loglik_skew_normal_weighted(
-                        th_x, occ, n_occ, md, n_den, wo, wd, p, eta, &pp, ab,
-                    ),
-                    7 => {
-                        loglik_skew_t_weighted(th_x, occ, n_occ, md, n_den, wo, wd, p, eta, &pp, ab)
-                    }
-                    _ => loglik_ncst_weighted(th_x, occ, n_occ, md, n_den, wo, wd, p, eta, &pp, ab),
-                }
-            }
-            _ => OPTIM_PENALTY,
-        }
-    };
-
-    if g_out.is_null() {
-        return eval_one(th);
-    }
-
-    let go = unsafe { slice::from_raw_parts_mut(g_out, n_theta) };
-    if (0..=9).contains(&lik_kind) {
         let md = if m_den.is_null() || n_den == 0 {
             &[]
         } else {
@@ -431,11 +433,59 @@ pub unsafe extern "C" fn xnicherrust_eval_loglik_c(
         } else {
             unsafe { slice::from_raw_parts(w_den, n_den) }
         };
-        let mut local_ab = [0.0f64; 1];
-        let ab = if a_buf.is_null() || n_den == 0 {
-            &mut local_ab[..0]
+        let prob = crate::batch::NicheProblem {
+            p,
+            n_occ,
+            n_den,
+            eta,
+            gradstep_rel,
+            gradstep_abs,
+            lik_kind,
+            grad_mode: 0,
+            env_occ: occ.as_ptr(),
+            m_den: md.as_ptr(),
+            w_occ: wo.as_ptr(),
+            w_den: wd.as_ptr(),
+            mu_center: pp.mu_center.as_ptr(),
+            log_sigma_center: pp.log_sigma_center.as_ptr(),
+            log_r_center: pp.log_r_center,
+            mu_lambda,
+            log_sigma_lambda,
+            v_lambda: pp.v_lambda,
+            alpha_lambda,
+            log_r_lambda: pp.log_r_lambda,
+            beta_lambda: pp.beta_lambda,
+            delta_lambda: pp.delta_lambda,
+        };
+        let mut ab_local = [0.0f64; 1];
+        let ab_use = if ab.is_empty() {
+            &mut ab_local[..0]
         } else {
             unsafe { slice::from_raw_parts_mut(a_buf, n_den) }
+        };
+        crate::batch::eval_prob_value(th_x, &prob, ab_use)
+    };
+
+    if g_out.is_null() {
+        return eval_one(th);
+    }
+
+    let go = unsafe { slice::from_raw_parts_mut(g_out, n_theta) };
+    if (0..=13).contains(&lik_kind) {
+        let md = if m_den.is_null() || n_den == 0 {
+            &[]
+        } else {
+            unsafe { slice::from_raw_parts(m_den, n_den * p) }
+        };
+        let wo = if w_occ.is_null() {
+            &[]
+        } else {
+            unsafe { slice::from_raw_parts(w_occ, n_occ) }
+        };
+        let wd = if w_den.is_null() || n_den == 0 {
+            &[]
+        } else {
+            unsafe { slice::from_raw_parts(w_den, n_den) }
         };
         return eval_loglik_and_grad_analytic(
             lik_kind, th, occ, n_occ, md, n_den, wo, wd, p, eta, &pp, ab, go,

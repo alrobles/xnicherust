@@ -416,3 +416,131 @@ fit_2d <- optimize_niche(
   seed = 1L
 )
 stopifnot(inherits(fit_2d, "xnicher"), is.finite(fit_2d$best$loglik))
+
+# --- v0.2.0 Mathematical Oracles & OpenMP Batch Tests ---
+
+# 1. 2D Mass conservation (stats::integrate) for power_exp_skew (c_PE exact normalizer)
+# Note: loglik_niche_power_exp_skew drops constant (-log(2) + (p/2)*log(2*pi)) matching skew_normal
+for (eta_b in c(log(0.15), log(0.5), log(1.7))) {
+  th_pe <- c(0.3, -0.4, -0.2, 0.1, 0.45, 1.2, -0.8, eta_b)
+  c_drop <- -log(2.0) + log(2.0 * pi)
+  inner_int <- function(x2, x1_val) {
+    vapply(x2, function(y2) {
+      nll <- loglik_niche_power_exp_skew(th_pe, matrix(c(x1_val, y2), nrow = 1L), eta = 1.0)
+      exp(-nll - c_drop)
+    }, numeric(1L))
+  }
+  outer_int <- stats::integrate(function(x1) {
+    vapply(x1, function(v1) {
+      stats::integrate(inner_int, lower = -15.0, upper = 15.0, x1_val = v1,
+                       rel.tol = 1e-8, abs.tol = 1e-10)$value
+    }, numeric(1L))
+  }, lower = -15.0, upper = 15.0, rel.tol = 1e-7, abs.tol = 1e-9)
+  stopifnot(abs(outer_int$value - 1.0) < 1e-6)
+}
+
+# 2. 2D Mass conservation for shifted_ncst
+th_snc <- c(0.4, -0.3, -0.25, 0.15, 0.35, 0.9, -0.6, log(4.0), 0.35, -0.25)
+c_drop_snc <- log(pi / 2.0)
+inner_snc <- function(x2, x1_val) {
+  vapply(x2, function(y2) {
+    nll <- loglik_niche_shifted_ncst(th_snc, matrix(c(x1_val, y2), nrow = 1L), eta = 1.0)
+    exp(-nll - c_drop_snc)
+  }, numeric(1L))
+}
+outer_snc <- stats::integrate(function(x1) {
+  vapply(x1, function(v1) {
+    stats::integrate(inner_snc, lower = -Inf, upper = Inf, x1_val = v1,
+                     rel.tol = 1e-6, abs.tol = 1e-8)$value
+  }, numeric(1L))
+}, lower = -Inf, upper = Inf, rel.tol = 1e-6, abs.tol = 1e-8)
+stopifnot(abs(outer_snc$value - 1.0) < 1e-6)
+
+# 3. Nesting & Translation equivariance in R
+th_sn_2d <- c(
+  colMeans(example_env_occ_2d),
+  log(apply(example_env_occ_2d, 2L, stats::sd)),
+  0.45, 1.2, -0.8
+)
+ll_sn_2d <- loglik_niche_skew_normal(th_sn_2d, example_env_occ_2d)
+ll_pe_2d <- loglik_niche_power_exp_skew(c(th_sn_2d, log(0.5)), example_env_occ_2d)
+stopifnot(abs(ll_sn_2d - ll_pe_2d) < 1e-12 * max(1.0, abs(ll_sn_2d)))
+
+occ_shift <- sweep(example_env_occ_2d, 2L, c(273.15, -50.0), `+`)
+th_snc_2d <- c(th_sn_2d, log(4.0), 0.35, -0.25)
+th_snc_shift <- th_snc_2d
+th_snc_shift[1:2] <- th_snc_shift[1:2] + c(273.15, -50.0)
+ll_snc_2d <- loglik_niche_shifted_ncst(th_snc_2d, example_env_occ_2d)
+ll_snc_sh <- loglik_niche_shifted_ncst(th_snc_shift, occ_shift)
+stopifnot(abs(ll_snc_2d - ll_snc_sh) < 1e-11 * max(1.0, abs(ll_snc_2d)))
+
+# 4. Fit power_exp_skew_weighted & shifted_ncst_weighted + df_eff monotonicity + thread determinism
+occ_small <- example_env_occ_2d[seq_len(40L), ]
+m_small <- example_env_m_2d[seq_len(300L), ]
+fit_pe_1 <- optimize_niche(
+  env_occ = occ_small, env_m = m_small, num_starts = 6L,
+  likelihood = "power_exp_skew_weighted", seed = 42L,
+  prior_beta_lambda = 0.25, threads = 1L,
+  control = list(maxeval = 150L)
+)
+fit_pe_4 <- optimize_niche(
+  env_occ = occ_small, env_m = m_small, num_starts = 6L,
+  likelihood = "power_exp_skew_weighted", seed = 42L,
+  prior_beta_lambda = 0.25, threads = 4L,
+  control = list(maxeval = 150L)
+)
+stopifnot(identical(fit_pe_1$best$theta, fit_pe_4$best$theta))
+stopifnot(identical(fit_pe_1$best$loglik, fit_pe_4$best$loglik))
+stopifnot(is.finite(fit_pe_1$df_eff), fit_pe_1$df_eff <= length(fit_pe_1$best$theta))
+stopifnot(is.finite(xnicherrust:::AIC.xnicher(fit_pe_1, effective_df = TRUE)))
+stopifnot(is.finite(xnicherrust:::BIC.xnicher(fit_pe_1, effective_df = TRUE)))
+
+fit_pe_0 <- optimize_niche(
+  env_occ = occ_small, env_m = m_small, num_starts = 4L,
+  likelihood = "power_exp_skew_weighted", seed = 42L,
+  prior_mu_lambda = 0.0, prior_log_sigma_lambda = 0.0,
+  prior_alpha_lambda = 0.0, prior_beta_lambda = 0.0,
+  warm_start = FALSE, control = list(maxeval = 120L)
+)
+stopifnot(abs(fit_pe_0$df_eff - length(fit_pe_0$best$theta)) < 1e-12)
+
+fit_snc <- optimize_niche(
+  env_occ = occ_small, env_m = m_small, num_starts = 6L,
+  likelihood = "shifted_ncst_weighted", seed = 42L,
+  prior_delta_lambda = 0.5, threads = 1L,
+  control = list(maxeval = 120L)
+)
+stopifnot(inherits(fit_snc, "xnicher"), is.finite(fit_snc$df_eff))
+stopifnot(!is.null(fit_snc$params$delta), length(fit_snc$params$delta) == 2L)
+stopifnot(length(coef(fit_snc, type = "raw")) == 10L)
+
+cmp_eff <- compare_xnicher(pe = fit_pe_1, snc = fit_snc, criterion = "AIC_eff")
+stopifnot(all(c("df_eff", "AIC_eff", "BIC_eff", "weight_AIC_eff") %in% names(cmp_eff)))
+
+# 5. Block CV (fold_ids) + thread determinism
+fids <- rep(c(10L, 20L, 30L, 40L), length.out = nrow(occ_small))
+cv_blk_1 <- cv_xnicher(fit_pe_1, occ_small, m_small, fold_ids = fids, threads = 1L,
+                       ucminf_control = list(maxeval = 100L))
+cv_blk_4 <- cv_xnicher(fit_pe_1, occ_small, m_small, fold_ids = fids, threads = 4L,
+                       ucminf_control = list(maxeval = 100L))
+stopifnot(identical(cv_blk_1$type, "block"), nrow(cv_blk_1$per_fold) == 4L)
+stopifnot(identical(cv_blk_1$cv_loglik, cv_blk_4$cv_loglik))
+stopifnot(identical(cv_blk_1$per_fold$loglik_test, cv_blk_4$per_fold$loglik_test))
+
+# 6. Niche mode & asymmetric suitability projection [0, 1]
+nm_pe <- niche_mode(fit_pe_1)
+stopifnot(length(nm_pe$mode) == 2L, all(is.finite(nm_pe$mode)))
+if (requireNamespace("terra", quietly = TRUE)) {
+  r_x <- terra::rast(nrows = 8L, ncols = 8L, xmin = -3, xmax = 3, ymin = -3, ymax = 3)
+  r_y <- terra::rast(r_x)
+  xy <- terra::crds(r_x)
+  terra::values(r_x) <- xy[, 1L]
+  terra::values(r_y) <- xy[, 2L]
+  env_2d_r <- c(r_x, r_y)
+  names(env_2d_r) <- colnames(occ_small)
+  pr_k <- xnicherrust:::predict.xnicher(fit_pe_1, env_2d_r, type = "kernel", threads = 1L)
+  pr_k4 <- xnicherrust:::predict.xnicher(fit_pe_1, env_2d_r, type = "kernel", threads = 4L)
+  vk <- terra::values(pr_k)[, 1L]
+  stopifnot(all(vk > 0 & vk <= 1.0 + 1e-12))
+  stopifnot(identical(vk, terra::values(pr_k4)[, 1L]))
+}

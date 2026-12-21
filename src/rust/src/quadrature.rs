@@ -184,3 +184,84 @@ pub fn log_ncst_saddlepoint_and_grads(
 
     (log_i, d_dqt, d_dcross, d_dqxi, d_dzt, d_dzxi, d_dr)
 }
+
+/// Value-only DE36 saddlepoint quadrature for bulk pixel suitability projections.
+#[allow(clippy::too_many_arguments)]
+pub fn log_ncst_saddlepoint_val(
+    qt: f64,
+    cross: f64,
+    qxi: f64,
+    zt: f64,
+    zxi: f64,
+    r: f64,
+    p: usize,
+) -> f64 {
+    const SQRT_2: f64 = core::f64::consts::SQRT_2;
+    let a1 = 0.5 * ((p as f64) + r);
+    let inv_r = 1.0 / r;
+    let sqrt_2_r = m_sqrt(2.0 * inv_r);
+    let beta = 1.0 + qt * inv_r;
+    let gamma = sqrt_2_r * cross;
+
+    let disc = m_sqrt(gamma * gamma + 16.0 * beta * a1);
+    let w_star = if gamma >= 0.0 {
+        (gamma + disc) / (4.0 * beta)
+    } else {
+        (4.0 * a1) / (-gamma + disc)
+    };
+    let s_star = 2.0 * m_log(w_star);
+    let neg_h2 = 0.5 * beta * w_star * w_star + 0.5 * a1;
+    let sigma_s = 1.0 / m_sqrt(neg_h2);
+
+    let q_perp = if qt > 1.0e-30 {
+        m_max(0.0, qxi - (cross * cross) / qt)
+    } else {
+        qxi
+    };
+    let cross_over_qt = if qt > 1.0e-30 { cross / qt } else { 0.0 };
+    let h_tau = (DE_TAU_MAX - DE_TAU_MIN) / ((DE_K - 1) as f64);
+    let sq_base = sqrt_2_r * w_star;
+
+    let mut terms = [f64::NEG_INFINITY; DE_K];
+    let mut max_term = f64::NEG_INFINITY;
+    for (m, term_slot) in terms.iter_mut().enumerate() {
+        let tau = DE_TAU_MIN + (m as f64) * h_tau;
+        let emt = m_exp(-tau);
+        let phi_m = SQRT_2 * tau - 0.4 * emt;
+        let dphi_m = SQRT_2 + 0.4 * emt;
+        let trap_w = if m == 0 || m == DE_K - 1 {
+            0.5 * h_tau
+        } else {
+            h_tau
+        };
+
+        let half_shift = 0.5 * sigma_s * phi_m;
+        let h_m = m_exp(half_shift);
+        let wh = w_star * h_m;
+        let u_m = wh * wh;
+        let s_m = s_star + 2.0 * half_shift;
+        let s_q = sq_base * h_m;
+        let q_iq = if qt > 1.0e-30 {
+            let diff = s_q - cross_over_qt;
+            m_max(0.0, qt * diff * diff + q_perp)
+        } else {
+            qxi
+        };
+        let z_iq = s_q * zt - zxi;
+        let lp = crate::simd_math::log_pnorm_val_f64(z_iq);
+        let term = m_log(trap_w * dphi_m) + a1 * s_m - u_m - 0.5 * q_iq + lp;
+        *term_slot = term;
+        if term > max_term {
+            max_term = term;
+        }
+    }
+
+    if !max_term.is_finite() {
+        return f64::NEG_INFINITY;
+    }
+    let mut sum_exp = 0.0;
+    for &t in &terms {
+        sum_exp += m_exp(t - max_term);
+    }
+    m_log(sigma_s) + max_term + m_log(sum_exp)
+}

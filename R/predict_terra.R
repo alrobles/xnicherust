@@ -1,6 +1,6 @@
-# Parameter recovery and block-wise terra::SpatRaster habitat suitability prediction.
+# Parameter recovery, mode finding, and family-aware terra::SpatRaster projection.
 
-.recover_mu_sigma <- function(object) {
+.recover_niche_params <- function(object) {
   theta <- object$best$theta
   if (!is.numeric(theta) || length(theta) < 2L) {
     stop("`object$best$theta` is missing or malformed.", call. = FALSE)
@@ -10,11 +10,17 @@
   is_skew <- lik %in% c(
     "skew_normal", "skew_normal_weighted",
     "skew_t", "skew_t_weighted",
-    "ncst", "ncst_weighted"
+    "ncst", "ncst_weighted",
+    "power_exp_skew", "power_exp_skew_weighted",
+    "shifted_ncst", "shifted_ncst_weighted"
   )
   is_skew_t <- lik %in% c("skew_t", "skew_t_weighted", "ncst", "ncst_weighted")
+  is_power_exp <- lik %in% c("power_exp_skew", "power_exp_skew_weighted")
+  is_shifted_ncst <- lik %in% c("shifted_ncst", "shifted_ncst_weighted")
 
-  p_dbl <- if (is_skew_t) {
+  p_dbl <- if (is_shifted_ncst) {
+    (-7.0 + sqrt(49.0 + 8.0 * (k - 1L))) / 2.0
+  } else if (is_skew_t || is_power_exp) {
     (-5.0 + sqrt(25.0 + 8.0 * (k - 1L))) / 2.0
   } else if (is_skew) {
     (-5.0 + sqrt(25.0 + 8.0 * k)) / 2.0
@@ -22,43 +28,117 @@
     (-3.0 + sqrt(9.0 + 8.0 * k)) / 2.0
   }
   p <- as.integer(round(p_dbl))
-  expected_k <- if (is_skew_t) {
-    3L * p + as.integer(p * (p - 1L) / 2L) + 1L
+  n_v <- as.integer(p * (p - 1L) / 2L)
+  expected_k <- if (is_shifted_ncst) {
+    4L * p + n_v + 1L
+  } else if (is_skew_t || is_power_exp) {
+    3L * p + n_v + 1L
   } else if (is_skew) {
-    3L * p + as.integer(p * (p - 1L) / 2L)
+    3L * p + n_v
   } else {
-    2L * p + as.integer(p * (p - 1L) / 2L)
+    2L * p + n_v
   }
   if (abs(p_dbl - p) > 1e-8 || p < 1L || k != expected_k) {
     stop("Cannot infer p from length(object$best$theta) = ", k,
          " (likelihood = '", lik, "').", call. = FALSE)
   }
 
-  n_v <- as.integer(p * (p - 1L) / 2L)
   mu <- as.numeric(theta[seq_len(p)])
   sigma <- exp(as.numeric(theta[(p + 1L):(2L * p)]))
   v <- if (n_v > 0L) as.numeric(theta[(2L * p + 1L):(2L * p + n_v)]) else numeric(0L)
   alpha <- if (is_skew) as.numeric(theta[(2L * p + n_v + 1L):(3L * p + n_v)]) else rep(0.0, p)
-  log_r <- if (is_skew_t) as.numeric(theta[3L * p + n_v + 1L]) else NA_real_
+  log_r <- if (is_skew_t || is_shifted_ncst) as.numeric(theta[3L * p + n_v + 1L]) else NA_real_
+  r <- if (!is.na(log_r)) exp(log_r) else NA_real_
+  eta_beta <- if (is_power_exp) as.numeric(theta[3L * p + n_v + 1L]) else NA_real_
+  beta <- if (!is.na(eta_beta)) 0.5 + exp(eta_beta) else NA_real_
+  delta_tilde <- if (is_shifted_ncst) {
+    as.numeric(theta[(3L * p + n_v + 2L):(4L * p + n_v + 1L)])
+  } else {
+    rep(0.0, p)
+  }
+  delta <- if (is_shifted_ncst) {
+    sigma * delta_tilde
+  } else if (lik %in% c("ncst", "ncst_weighted")) {
+    mu
+  } else {
+    rep(0.0, p)
+  }
+  mu_kernel <- if (lik %in% c("ncst", "ncst_weighted")) rep(0.0, p) else mu
+
+  vn <- object$var_names
+  if (!is.null(vn) && length(vn) == p) {
+    names(mu) <- vn
+    names(sigma) <- vn
+    names(alpha) <- vn
+    names(delta_tilde) <- vn
+    names(delta) <- vn
+  }
 
   eta_fit <- if (is.null(object$eta)) 1.0 else as.numeric(object$eta)
   L_corr <- cvine_cholesky(v, d = p, eta = eta_fit)
+  Corr <- tcrossprod(L_corr)
   L_cov <- diag(sigma, nrow = p, ncol = p) %*% L_corr
   Sigma <- tcrossprod(L_cov)
 
   list(
     mu = mu,
+    mu_kernel = mu_kernel,
     Sigma = Sigma,
+    Corr = Corr,
     sigma = sigma,
     v = v,
     alpha = alpha,
     log_r = log_r,
+    r = r,
+    eta_beta = eta_beta,
+    beta = beta,
+    delta_tilde = delta_tilde,
+    delta = delta,
     L_corr = L_corr,
     L_cov = L_cov,
     p = p,
-    var_names = object$var_names,
-    eta = eta_fit
+    var_names = vn,
+    eta = eta_fit,
+    family = if (nzchar(lik)) lik else "gaussian"
   )
+}
+
+.recover_mu_sigma <- .recover_niche_params
+
+coef.xnicher <- function(object, type = c("structured", "raw"), ...) {
+  type <- match.arg(type)
+  if (identical(type, "raw")) {
+    return(object$best$theta)
+  }
+  .recover_niche_params(object)
+}
+
+niche_mode <- function(object) {
+  if (!inherits(object, "xnicher")) {
+    stop("`object` must be a 'xnicher' object.")
+  }
+  pars <- .recover_niche_params(object)
+  p <- pars$p
+  L_inv <- backsolve(pars$L_cov, diag(1.0, nrow = p, ncol = p), upper.tri = FALSE)
+  kind_code <- .proj_kind_code(pars$family)
+  r_val <- if (is.na(pars$log_r)) 1.0 else pars$r
+  beta_val <- if (is.na(pars$beta)) 1.0 else pars$beta
+  res <- .Call(
+    C_xnicherrust_niche_mode,
+    as.integer(p),
+    as.integer(kind_code),
+    as.numeric(pars$mu_kernel),
+    L_inv,
+    as.numeric(pars$alpha),
+    as.numeric(r_val),
+    as.numeric(beta_val),
+    as.numeric(pars$delta),
+    FALSE
+  )
+  if (!is.null(pars$var_names) && length(pars$var_names) == p) {
+    names(res$mode) <- pars$var_names
+  }
+  res
 }
 
 .reorder_env_for_predict <- function(env, var_names, p) {
@@ -88,14 +168,16 @@ habitat_suitability <- function(param,
                                 overwrite = FALSE,
                                 return_log = FALSE,
                                 threads = 1L,
-                                wopt = list()) {
+                                wopt = list(),
+                                type = c("kernel", "ellipsoid", "log_kernel", "mahalanobis")) {
   if (!requireNamespace("terra", quietly = TRUE)) {
     stop("Package 'terra' is required for habitat_suitability().", call. = FALSE)
   }
+  type <- match.arg(type)
   if (!is.list(param) || !all(c("mu", "Sigma") %in% names(param))) {
     stop("`param` must be a named list with components `mu` and `Sigma`.")
   }
-  mu <- as.numeric(param$mu)
+  mu <- if (!is.null(param$mu_kernel)) as.numeric(param$mu_kernel) else as.numeric(param$mu)
   Sigma <- as.matrix(param$Sigma)
   storage.mode(Sigma) <- "double"
   p <- length(mu)
@@ -135,7 +217,19 @@ habitat_suitability <- function(param,
     NULL
   })
 
-  out_name <- if (return_log) "log_suitability" else "suitability"
+  family <- if (!is.null(param$family)) as.character(param$family)[1L] else "gaussian"
+  alpha <- if (!is.null(param$alpha)) as.numeric(param$alpha) else NULL
+  log_r <- if (!is.null(param$log_r)) as.numeric(param$log_r) else NA_real_
+  eta_beta <- if (!is.null(param$eta_beta)) as.numeric(param$eta_beta) else NA_real_
+  delta <- if (!is.null(param$delta)) as.numeric(param$delta) else NULL
+
+  out_name <- if (identical(type, "mahalanobis")) {
+    "mahalanobis"
+  } else if (return_log || identical(type, "log_kernel")) {
+    "log_suitability"
+  } else {
+    "suitability"
+  }
   out <- terra::rast(env[[1L]], nlyr = 1L)
   names(out) <- out_name
 
@@ -168,7 +262,14 @@ habitat_suitability <- function(param,
       env_dat_dims = c(n_tile, p),
       mu = mu,
       L_inv = L_inv,
-      return_log = return_log
+      return_log = return_log,
+      family = family,
+      alpha = alpha,
+      log_r = log_r,
+      eta_beta = eta_beta,
+      delta = delta,
+      type = type,
+      threads = as.integer(threads)
     )
     terra::writeValues(out, block_result, b$row[i], b$nrows[i])
   }
@@ -183,7 +284,8 @@ predict.xnicher <- function(object,
                             threads = 1L,
                             output = "",
                             overwrite = FALSE,
-                            wopt = list()) {
+                            wopt = list(),
+                            type = c("kernel", "ellipsoid", "log_kernel", "mahalanobis")) {
   if (!requireNamespace("terra", quietly = TRUE)) {
     stop("Package 'terra' is required for predict.xnicher().", call. = FALSE)
   }
@@ -193,15 +295,17 @@ predict.xnicher <- function(object,
   if (!inherits(env, "SpatRaster")) {
     stop("`env` must be a terra SpatRaster (one layer per variable).")
   }
-  pars <- .recover_mu_sigma(object)
+  type <- match.arg(type)
+  pars <- .recover_niche_params(object)
   env_ordered <- .reorder_env_for_predict(env, object$var_names, pars$p)
   habitat_suitability(
-    param = list(mu = pars$mu, Sigma = pars$Sigma),
+    param = pars,
     env = env_ordered,
     output = output,
     overwrite = overwrite,
     return_log = return_log,
     threads = threads,
-    wopt = wopt
+    wopt = wopt,
+    type = type
   )
 }

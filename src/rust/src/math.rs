@@ -5,7 +5,6 @@ extern "C" {
     fn log(x: f64) -> f64;
     fn sqrt(x: f64) -> f64;
     fn pow(x: f64, y: f64) -> f64;
-    fn lgamma(x: f64) -> f64;
     fn fabs(x: f64) -> f64;
     fn erfc(x: f64) -> f64;
     fn log1p(x: f64) -> f64;
@@ -31,9 +30,103 @@ pub fn m_pow(x: f64, y: f64) -> f64 {
     unsafe { pow(x, y) }
 }
 
-#[inline(always)]
+/// Pure `#![no_std]` thread-safe `ln(Gamma(x))` for `x > 0` (zero `signgam` global state).
 pub fn m_lgamma(x: f64) -> f64 {
-    unsafe { lgamma(x) }
+    const HALF_LN_2PI: f64 = 0.91893853320467274178032973640562;
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x <= 0.0 {
+        return f64::INFINITY;
+    }
+    if !x.is_finite() {
+        return f64::INFINITY;
+    }
+    if x < 0.5 {
+        return m_lgamma_ge_half(x + 1.0) - m_log(x);
+    }
+    if x >= 100.0 {
+        let inv_x = 1.0 / x;
+        let t = inv_x * inv_x;
+        let asymp = (1.0 / 12.0)
+            - t * ((1.0 / 360.0)
+                - t * ((1.0 / 1260.0) - t * ((1.0 / 1680.0) - t * (1.0 / 1188.0))));
+        return (x - 0.5) * m_log(x) - x + HALF_LN_2PI + inv_x * asymp;
+    }
+    m_lgamma_ge_half(x)
+}
+
+#[inline]
+#[allow(clippy::excessive_precision, clippy::approx_constant)]
+fn m_lgamma_1p_small(u: f64) -> f64 {
+    // (-1)^k * zeta(k) / k for k = 1..=26, where k=1 is -EulerGamma.
+    const EULER_GAMMA: f64 = 0.57721566490153286060651209008240;
+    const COEFFS: [f64; 25] = [
+        0.82246703342411321823620758332301,
+        -0.40068563438653142846657938716455,
+        0.27058080842778454787900092413535,
+        -0.20738555102867398526627309729141,
+        0.16955717699740818995241985483157,
+        -0.14404989676884611811997108998386,
+        0.12550966952474304242233565422977,
+        -0.11133426586956469049087877293943,
+        0.10009945751278180853371459589003,
+        -0.09095401714582904223260934946496,
+        0.08335384054610900402488649525368,
+        -0.07693251641135219147282797535648,
+        0.07143294629536133605923278687551,
+        -0.06666870588242046803290349749697,
+        0.06250095119736726252242581223292,
+        -0.05882394202969935822563433432110,
+        0.05555573389098047657229596846883,
+        -0.05263164860432732305105396045210,
+        0.05000002480886274903399725461108,
+        -0.04761905744175971015075077308297,
+        0.04545454913457054909343536143308,
+        -0.04347826227060080237502925824683,
+        0.04166666722923131582680014830375,
+        -0.04000000021968833294225444329785,
+        0.03846153854784287493121538411036,
+    ];
+    let mut poly = 0.0;
+    let mut k = COEFFS.len();
+    while k > 0 {
+        k -= 1;
+        poly = poly * u + COEFFS[k];
+    }
+    u * (-EULER_GAMMA + u * poly)
+}
+
+#[inline]
+#[allow(clippy::excessive_precision)]
+fn m_lgamma_ge_half(x: f64) -> f64 {
+    if m_abs(x - 1.0) <= 0.25 {
+        return m_lgamma_1p_small(x - 1.0);
+    }
+    if m_abs(x - 2.0) <= 0.25 {
+        let u = x - 2.0;
+        return m_log1p(u) + m_lgamma_1p_small(u);
+    }
+    const HALF_LN_2PI: f64 = 0.91893853320467274178032973640562;
+    const LANCZOS_G: f64 = 7.0;
+    const P: [f64; 9] = [
+        0.99999999999980993,
+        676.5203681218851,
+        -1259.1392167224028,
+        771.32342877765313,
+        -176.61502916214059,
+        12.507343278686905,
+        -0.13857109526572012,
+        9.9843695780195716e-6,
+        1.5056327351493116e-7,
+    ];
+    let z = x - 1.0;
+    let mut ag = P[0];
+    for (i, &pi) in P.iter().enumerate().skip(1) {
+        ag += pi / (z + (i as f64));
+    }
+    let t = z + LANCZOS_G + 0.5;
+    HALF_LN_2PI + m_log(ag) + (z + 0.5) * m_log(t) - t
 }
 
 #[inline(always)]

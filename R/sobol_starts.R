@@ -37,8 +37,9 @@ sobol_design <- function(lower, upper, nseq, skip = 1L) {
 }
 
 get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
-                               skew = FALSE, skew_t = FALSE) {
-  if (isTRUE(skew_t)) skew <- TRUE
+                               skew = FALSE, skew_t = FALSE,
+                               power_exp = FALSE, shifted_ncst = FALSE) {
+  if (isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)) skew <- TRUE
   if (is.data.frame(env_data)) {
     env_data <- as.matrix(env_data)
   }
@@ -49,16 +50,23 @@ get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
 
   p <- ncol(env_data)
   n_alpha <- if (isTRUE(skew)) p else 0L
-  n_log_r <- if (isTRUE(skew_t)) 1L else 0L
-  n_par <- 2L * p + as.integer(p * (p - 1L) / 2L) + n_alpha + n_log_r
+  n_log_r <- if (isTRUE(skew_t) || isTRUE(shifted_ncst)) 1L else 0L
+  n_beta <- if (isTRUE(power_exp)) 1L else 0L
+  n_delta <- if (isTRUE(shifted_ncst)) p else 0L
+  n_par <- 2L * p + as.integer(p * (p - 1L) / 2L) + n_alpha + n_log_r + n_beta + n_delta
 
   mu_names <- paste0("mu", seq_len(p))
   log_sigma_names <- paste0("log_sigma", seq_len(p))
   s_par_names <- if (p > 1L) paste0("s_par", seq_len(p * (p - 1L) / 2L)) else character(0L)
   alpha_names <- if (n_alpha > 0L) paste0("alpha", seq_len(p)) else character(0L)
   log_r_names <- if (n_log_r > 0L) "log_r" else character(0L)
+  beta_names <- if (n_beta > 0L) "eta_beta" else character(0L)
+  delta_names <- if (n_delta > 0L) paste0("delta_tilde", seq_len(p)) else character(0L)
 
-  all_names <- c(mu_names, log_sigma_names, s_par_names, alpha_names, log_r_names)
+  all_names <- c(
+    mu_names, log_sigma_names, s_par_names, alpha_names,
+    log_r_names, beta_names, delta_names
+  )
   ranges <- data.frame(
     lower = numeric(n_par),
     center = numeric(n_par),
@@ -93,6 +101,14 @@ get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
   if (length(log_r_names) > 0L) {
     ranges[log_r_names, ] <- c(log(2.0), log(10.0), log(100.0))
   }
+  if (length(beta_names) > 0L) {
+    ranges[beta_names, ] <- c(log(0.2), log(0.5), log(2.5))
+  }
+  if (length(delta_names) > 0L) {
+    for (nm in delta_names) {
+      ranges[nm, ] <- c(-1.5, 0.0, 1.5)
+    }
+  }
 
   if (any(!is.finite(as.matrix(ranges)))) {
     stop("Non-finite values generated in get_range_df_niche(). Check env_data.")
@@ -103,8 +119,9 @@ get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
 start_theta_multiple <- function(env_data, num_starts = 100L,
                                  quant_vec = c(0.1, 0.5, 0.9),
                                  method = "sobol",
-                                 skew = FALSE, skew_t = FALSE) {
-  if (isTRUE(skew_t)) skew <- TRUE
+                                 skew = FALSE, skew_t = FALSE,
+                                 power_exp = FALSE, shifted_ncst = FALSE) {
+  if (isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)) skew <- TRUE
   if (is.data.frame(env_data)) {
     env_data <- as.matrix(env_data)
   }
@@ -113,7 +130,11 @@ start_theta_multiple <- function(env_data, num_starts = 100L,
   }
   storage.mode(env_data) <- "double"
 
-  ranges <- get_range_df_niche(env_data, quant_vec, skew = skew, skew_t = skew_t)
+  ranges <- get_range_df_niche(
+    env_data, quant_vec,
+    skew = skew, skew_t = skew_t,
+    power_exp = power_exp, shifted_ncst = shifted_ncst
+  )
   lower <- as.numeric(ranges$lower)
   upper <- as.numeric(ranges$upper)
   param_names <- rownames(ranges)
