@@ -1,0 +1,11 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^AGENTS\.md$
+^docs$
+^src/rust/target$
+^src/rust/target/
+^src/rust/target-build$
+^src/rust/Cargo\.lock$
+^\.git$
+^\.gitignore$
+^\.github$

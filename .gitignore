@@ -1,0 +1,9 @@
+target/
+target-build/
+src/*.o
+src/*.so
+src/*.dll
+src/*.a
+*.Rcheck/
+*.tar.gz
+.DS_Store

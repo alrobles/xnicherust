@@ -1,0 +1,26 @@
+Package: xnicherrust
+Type: Package
+Title: Ecological Niche Ellipsoidal Kernels and Optimization in Rust
+Version: 0.1.0
+Authors@R: person("Angel L.", "Robles", email = "a.l.robles.fernandez@gmail.com", role = c("aut", "cre"))
+Description: Pure zero-dependency no_std Rust implementation of ellipsoidal
+    ecological niche modeling kernels: LKJ C-vine Cholesky factorization,
+    multivariate Gaussian KDE, Sobol low-discrepancy multi-start generation,
+    Mahalanobis habitat suitability, 10 Gaussian, Skew-Normal, Skew-t
+    (closed-form Student-t CDF), and Non-Central Skew-t (mode-centered
+    saddlepoint quadrature) likelihoods with 1-pass analytic gradients, and
+    zero-allocation external-pointer BFGS optimization via ucminfrust.
+License: GPL (>= 3)
+Encoding: UTF-8
+LazyData: true
+SystemRequirements: Cargo (rustc >= 1.75)
+NeedsCompilation: yes
+URL: https://github.com/alrobles/xnicherrust
+BugReports: https://github.com/alrobles/xnicherrust/issues
+Imports:
+    stats,
+    ucminfrust (>= 0.2.0),
+    utils
+Suggests:
+    terra,
+    xnicher
