@@ -165,7 +165,7 @@ pub fn eval_prob_value(theta: &[f64], prob: &NicheProblem, a_buf: &mut [f64]) ->
 /// # Safety
 /// Re-entrant C-ABI callback for `ucminfrust_xptr_run_c` across OpenMP worker threads.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xnicherrust_batch_eval_cb(
+pub unsafe extern "C" fn xnicherust_batch_eval_cb(
     n: i32,
     x: *const f64,
     f: *mut f64,
@@ -271,7 +271,7 @@ pub unsafe extern "C" fn xnicherrust_batch_eval_cb(
 /// # Safety
 /// Caller must provide valid `prob` and `theta[..n_theta]`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xnicherrust_eval_prob_c(
+pub unsafe extern "C" fn xnicherust_eval_prob_c(
     prob: *const NicheProblem,
     theta: *const f64,
     n_theta: usize,
@@ -295,7 +295,7 @@ pub unsafe extern "C" fn xnicherrust_eval_prob_c(
 /// # Safety
 /// Caller must provide valid `prob`, `theta[..n_theta]`, `a_buf[..n_den]`, and `h_out[..n_theta*n_theta]`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xnicherrust_pen_hessian_c(
+pub unsafe extern "C" fn xnicherust_pen_hessian_c(
     prob: *const NicheProblem,
     theta: *const f64,
     n_theta: usize,
@@ -400,17 +400,17 @@ pub unsafe extern "C" fn xnicherrust_pen_hessian_c(
 
 /// Byte size (with 8-byte alignment) of `PreparedSuitability` for stack/heap allocation in C.
 #[unsafe(no_mangle)]
-pub extern "C" fn xnicherrust_suitability_plan_bytes_c() -> usize {
+pub extern "C" fn xnicherust_suitability_plan_bytes_c() -> usize {
     ::core::mem::size_of::<PreparedSuitability>()
 }
 
 /// Prepare a `PreparedSuitability` plan in caller-provided buffer `plan_buf` and optionally return mode.
 ///
 /// # Safety
-/// Caller must provide valid `plan_buf` of at least `xnicherrust_suitability_plan_bytes_c()` bytes.
+/// Caller must provide valid `plan_buf` of at least `xnicherust_suitability_plan_bytes_c()` bytes.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn xnicherrust_suitability_prepare_c(
+pub unsafe extern "C" fn xnicherust_suitability_prepare_c(
     plan_buf: *mut c_void,
     p: usize,
     kind_code: i32,
@@ -474,7 +474,7 @@ pub unsafe extern "C" fn xnicherrust_suitability_prepare_c(
 /// # Safety
 /// Caller must provide valid `plan_buf`, `env`, and `out[..count]`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xnicherrust_suitability_eval_range_c(
+pub unsafe extern "C" fn xnicherust_suitability_eval_range_c(
     plan_buf: *const c_void,
     env: *const f64,
     n_loc: usize,

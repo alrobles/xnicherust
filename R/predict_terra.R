@@ -126,7 +126,7 @@ niche_mode <- function(object) {
   r_val <- if (is.na(pars$log_r)) 1.0 else as.numeric(pars$r)
   beta_val <- if (is.na(pars$beta)) 1.0 else as.numeric(pars$beta)
   res <- .Call(
-    C_xnicherrust_niche_mode,
+    C_xnicherust_niche_mode,
     p,
     kind_code,
     as.numeric(pars$mu_kernel),

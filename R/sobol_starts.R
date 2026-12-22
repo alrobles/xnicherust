@@ -26,7 +26,7 @@ sobol_design <- function(lower, upper, nseq, skip = 1L) {
   }
 
   mat <- .Call(
-    C_xnicherrust_sobol,
+    C_xnicherust_sobol,
     as.integer(nseq),
     lo,
     hi,

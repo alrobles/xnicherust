@@ -1,4 +1,4 @@
-library(xnicherrust)
+library(xnicherust)
 
 set.seed(42)
 
@@ -312,7 +312,7 @@ if (requireNamespace("xnicher", quietly = TRUE)) {
   }
   cat("Differential parity Phase 2 (10/10 families): PASS\n")
 }
-cat("xnicherrust tests: ALL PASS\n")
+cat("xnicherust tests: ALL PASS\n")
 
 # ---------------------------------------------------------------------------
 # Phase 3: Sobol starts, optimize_niche(), S3/IC, CV, and terra prediction
@@ -492,8 +492,8 @@ fit_pe_4 <- optimize_niche(
 stopifnot(identical(fit_pe_1$best$theta, fit_pe_4$best$theta))
 stopifnot(identical(fit_pe_1$best$loglik, fit_pe_4$best$loglik))
 stopifnot(is.finite(fit_pe_1$df_eff), fit_pe_1$df_eff <= length(fit_pe_1$best$theta))
-stopifnot(is.finite(xnicherrust:::AIC.xnicher(fit_pe_1, effective_df = TRUE)))
-stopifnot(is.finite(xnicherrust:::BIC.xnicher(fit_pe_1, effective_df = TRUE)))
+stopifnot(is.finite(xnicherust:::AIC.xnicher(fit_pe_1, effective_df = TRUE)))
+stopifnot(is.finite(xnicherust:::BIC.xnicher(fit_pe_1, effective_df = TRUE)))
 
 fit_pe_0 <- optimize_niche(
   env_occ = occ_small, env_m = m_small, num_starts = 4L,
@@ -538,8 +538,8 @@ if (requireNamespace("terra", quietly = TRUE)) {
   terra::values(r_y) <- xy[, 2L]
   env_2d_r <- c(r_x, r_y)
   names(env_2d_r) <- colnames(occ_small)
-  pr_k <- xnicherrust:::predict.xnicher(fit_pe_1, env_2d_r, type = "kernel", threads = 1L)
-  pr_k4 <- xnicherrust:::predict.xnicher(fit_pe_1, env_2d_r, type = "kernel", threads = 4L)
+  pr_k <- xnicherust:::predict.xnicher(fit_pe_1, env_2d_r, type = "kernel", threads = 1L)
+  pr_k4 <- xnicherust:::predict.xnicher(fit_pe_1, env_2d_r, type = "kernel", threads = 4L)
   vk <- terra::values(pr_k)[, 1L]
   stopifnot(all(vk > 0 & vk <= 1.0 + 1e-12))
   stopifnot(identical(vk, terra::values(pr_k4)[, 1L]))

@@ -1,4 +1,4 @@
-# Dossier de Implementación Matemática-a-Código: `xnicherrust` y `xnicherrust.xr`
+# Dossier de Implementación Matemática-a-Código: `xnicherust` y `xnicherust.xr`
 
 **Organización:** alrobles Factory · **Núcleo:** `#![no_std]` Rust sin dependencias externas (`src/rust/`) · **Estado:** Verificado contra oráculos externos (`stats::pt`, QUADPACK `stats::integrate`, conservación de masa 2D, diferencias finitas en las 10 familias y `R CMD check --as-cran` con `0` errores / `0` advertencias).
 
@@ -171,7 +171,7 @@ que luego se retropropaga en $O(p^3)$ hasta $v$ usando $\frac{d I_u^{-1}(\phi_k,
 | Gradiente 1-pasada familias `8, 9` (NCST) | `eval_ncst_analytic` | [loglik_grad_all.rs](../src/rust/src/loglik_grad_all.rs#L312-L545) |
 | Adjunto $O(p^3)$ $\bar{L}_{\mathrm{corr}}$ desde $S$ | `compute_v_grad_from_sufficient` | [cvine.rs](../src/rust/src/cvine.rs#L319-L369) |
 | VJP hacia atrás por `cvine_cholesky` | `cvine_cholesky_vjp` | [cvine.rs](../src/rust/src/cvine.rs#L145-L315) |
-| Callback zero-allocation para `ucminfrust_xptr_v1` | `xnicherrust_xptr_eval` | [lib.rs](../src/rust/src/lib.rs#L172-L212) |
+| Callback zero-allocation para `ucminfrust_xptr_v1` | `xnicherust_xptr_eval` | [lib.rs](../src/rust/src/lib.rs#L172-L212) |
 
 ---
 
@@ -185,4 +185,4 @@ que luego se retropropaga en $O(p^3)$ hasta $v$ usando $\frac{d I_u^{-1}(\phi_k,
 | Anidamiento $\xi=0$: `ncst` vs `skew_t` ($<10^{-9}$ / $3.55\times 10^{-15}$) | `ncst_zero_xi_matches_centered_skew_t` | [tests.rs](../src/rust/src/tests.rs#L118-L126) |
 | `skew_t` cerrado y `ncst` DE-36 vs GL32 y $r=5000$ | `closed_form_skew_t_and_saddlepoint_ncst_match_gl32_and_large_r` | [tests.rs](../src/rust/src/tests.rs#L159-L209) |
 | Gradiente 1-pasada vs FD central en las **10/10 familias** ($<5\times 10^{-6}$) | `analytic_one_pass_grad_matches_fd_all_10_families` | [tests.rs](../src/rust/src/tests.rs#L211-L307) |
-| Paridad R vs `stats::pt()` ($2.84\times 10^{-14}$), `xnicher` C++ y BFGS analítico vs FD | Suite diferencial R | [test_xnicherrust.R](../tests/test_xnicherrust.R#L168-L320) |
+| Paridad R vs `stats::pt()` ($2.84\times 10^{-14}$), `xnicher` C++ y BFGS analítico vs FD | Suite diferencial R | [test_xnicherust.R](../tests/test_xnicherust.R#L168-L320) |

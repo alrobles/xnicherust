@@ -528,7 +528,7 @@ cv_xnicher <- function(
   }
 
   cv_res <- .Call(
-    C_xnicherrust_cv_batch,
+    C_xnicherust_cv_batch,
     lik_code,
     grad_code,
     as.integer(fold_id_zero),

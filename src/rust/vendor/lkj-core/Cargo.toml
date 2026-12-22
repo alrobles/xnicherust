@@ -1,0 +1,16 @@
+[package]
+name = "lkj-core"
+version = "0.2.1"
+edition = "2024"
+rust-version = "1.88"
+description = "Pure-Rust Lewandowski-Kurowicka-Joe (LKJ) correlation matrix bijections, densities, reverse-mode VJP, and truncated C-vine factor solvers"
+license = "GPL-3.0-or-later"
+
+[features]
+default = ["std"]
+std = []
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]

@@ -1,4 +1,4 @@
-# `xnicherrust v0.2.0` & `ucminfrust v0.3.0` — Multi-Agent Dialogue & Continuous-Improvement Plan
+# `xnicherust v0.2.0` & `ucminfrust v0.3.0` — Multi-Agent Dialogue & Continuous-Improvement Plan
 
 **Organization:** alrobles Factory  
 **Review Protocol:** 100% local 2-round, 4-seat adversarial design dialogue (`POLICY-ku-network-separation.md` compliant; zero KU/SSH contact).
@@ -10,7 +10,7 @@
 | Seat | Specialist Role | Core Mandate | Key Adjudication |
 |---|---|---|---|
 | **Seat 1** | Parametric Generalization & Identifiability | New ecological niche likelihoods, normalizing constants, gradients | Ship orthogonal **14-family hierarchy (`0..=13`)**: add `power_exp_skew[_weighted]` (`10, 11`) and `shifted_ncst[_weighted]` (`12, 13`); **drop `whitened_skew`**. |
-| **Seat 2** | Batch BFGS & OpenMP Systems Architect | Zero-overhead multi-start/CV execution, `ucminfrust` C-callable ABI | Register `ucminfrust_work_len` & `ucminfrust_xptr_run_c` in `ucminfrust v0.3.0` (`inst/include/ucminfrust_api.h`); replace POSIX `lgamma` (`MT-Unsafe race:signgam`) with pure `#![no_std]` `m_lgamma`; implement `C_xnicherrust_optimize_batch` & `C_xnicherrust_cv_batch`. |
+| **Seat 2** | Batch BFGS & OpenMP Systems Architect | Zero-overhead multi-start/CV execution, `ucminfrust` C-callable ABI | Register `ucminfrust_work_len` & `ucminfrust_xptr_run_c` in `ucminfrust v0.3.0` (`inst/include/ucminfrust_api.h`); replace POSIX `lgamma` (`MT-Unsafe race:signgam`) with pure `#![no_std]` `m_lgamma`; implement `C_xnicherust_optimize_batch` & `C_xnicherust_cv_batch`. |
 | **Seat 3** | Spatial Projection & SIMD Kernel Engineer | Asymmetric suitability projection, exact mode finder, SIMD tiling | Default `type = "kernel"` normalized by exact whitened mode $\hat{x}_{\mathrm{mode}}$ (1D ray for `skew_normal`/`skew_t`/`power_exp_skew`, 2D Gram–Schmidt subspace for `ncst`/`shifted_ncst`); 64-pixel SoA tile + OpenMP C bridge. |
 | **Seat 4** | Statistical Inference & `xr`-Typing Referee | Penalized `df_eff`, spatial-block CV (`fold_ids`), `.xr` static typing | Exact diagonal penalty Hessian $P = \operatorname{diag}(2 w_j) \succeq 0$, PSD projection of $H_{\mathrm{unpen}} = H_{\mathrm{pen}} - P$ prior to inversion, `fold_ids` block CV with per-fold center hygiene, append-only `.xr` signatures. |
 
@@ -35,7 +35,7 @@ Because $L_{\text{corr}}(v)$ is invertible everywhere on $\mathbb{R}^p$, $\tilde
 
 ### 2.4 Thread-Safe Pure `#![no_std]` `m_lgamma` & OpenMP Batch Execution
 - `extern "C" fn lgamma` is POSIX `MT-Unsafe race:signgam`. Replacing it with pure `#![no_std]` `m_lgamma` (1-step recurrence $x < 0.5 \implies \ln\Gamma(x+1)-\ln x$, 16-term $\zeta$-series near $\{1, 2\}$, Godfrey Lanczos on $[0.5, 100)$, 6-term Bernoulli–Stirling on $[100, \infty)$) guarantees thread safety across OpenMP workers.
-- `ucminfrust v0.3.0` exports `ucminfrust_work_len` and `ucminfrust_xptr_run_c` via `R_RegisterCCallable` and `inst/include/ucminfrust_api.h`, enabling `C_xnicherrust_optimize_batch` and `C_xnicherrust_cv_batch` with 64-byte-padded per-thread scratch slabs and bitwise determinism across `threads >= 1`.
+- `ucminfrust v0.3.0` exports `ucminfrust_work_len` and `ucminfrust_xptr_run_c` via `R_RegisterCCallable` and `inst/include/ucminfrust_api.h`, enabling `C_xnicherust_optimize_batch` and `C_xnicherust_cv_batch` with 64-byte-padded per-thread scratch slabs and bitwise determinism across `threads >= 1`.
 
 ### 2.5 PSD-Projected Effective Degrees of Freedom (`df_eff`)
 - Using $\Phi(\theta) = \sum_{j=1}^K w_j (\theta_j - c_j)^2$, $P = \operatorname{diag}(2 w_j) \succeq 0$.
@@ -47,7 +47,7 @@ Because $L_{\text{corr}}(v)$ is invertible everywhere on $\mathbb{R}^p$, $\tilde
 
 - **Core Implementation:**
   - `ucminfrust`: [inst/include/ucminfrust_api.h](../../ucminfrust-devel/inst/include/ucminfrust_api.h)
-  - `xnicherrust`: [src/rust/src/math.rs](../src/rust/src/math.rs), [src/rust/src/loglik.rs](../src/rust/src/loglik.rs), [src/rust/src/loglik_gen.rs](../src/rust/src/loglik_gen.rs), [src/rust/src/loglik_grad_all.rs](../src/rust/src/loglik_grad_all.rs), [src/rust/src/simd_math.rs](../src/rust/src/simd_math.rs), [src/rust/src/suitability_mode.rs](../src/rust/src/suitability_mode.rs), [src/rust/src/suitability.rs](../src/rust/src/suitability.rs), [src/batch_omp.c](../src/batch_omp.c)
+  - `xnicherust`: [src/rust/src/math.rs](../src/rust/src/math.rs), [src/rust/src/loglik.rs](../src/rust/src/loglik.rs), [src/rust/src/loglik_gen.rs](../src/rust/src/loglik_gen.rs), [src/rust/src/loglik_grad_all.rs](../src/rust/src/loglik_grad_all.rs), [src/rust/src/simd_math.rs](../src/rust/src/simd_math.rs), [src/rust/src/suitability_mode.rs](../src/rust/src/suitability_mode.rs), [src/rust/src/suitability.rs](../src/rust/src/suitability.rs), [src/batch_omp.c](../src/batch_omp.c)
 
 ### Paired OpenMP & SIMD Raster Benchmarks (Bitwise Identical Across Threads)
 

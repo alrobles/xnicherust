@@ -1,7 +1,7 @@
-Package: xnicherrust
+Package: xnicherust
 Type: Package
 Title: Ecological Niche Ellipsoidal Kernels and Optimization in Rust
-Version: 0.3.0
+Version: 0.3.1
 Authors@R: person("Angel Luis", "Robles Fernandez", email = "a.l.robles.fernandez@gmail.com", role = c("aut", "cre"))
 Description: Pure zero-dependency no_std Rust implementation of ellipsoidal
     ecological niche modeling kernels with contract-verified stopifnot()
@@ -14,10 +14,10 @@ Description: Pure zero-dependency no_std Rust implementation of ellipsoidal
 License: GPL (>= 3)
 Encoding: UTF-8
 LazyData: true
-SystemRequirements: Cargo (rustc >= 1.75)
+SystemRequirements: Cargo (rustc >= 1.88)
 NeedsCompilation: yes
-URL: https://github.com/alrobles/xnicherrust
-BugReports: https://github.com/alrobles/xnicherrust/issues
+URL: https://github.com/alrobles/xnicherust
+BugReports: https://github.com/alrobles/xnicherust/issues
 Imports:
     stats,
     ucminfrust (>= 0.3.0),

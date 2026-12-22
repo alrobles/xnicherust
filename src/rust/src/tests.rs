@@ -540,3 +540,50 @@ fn asymmetric_suitability_mode_normalized_in_unit_interval() {
         );
     }
 }
+
+#[test]
+fn cvine_cholesky_vjp_matches_central_fd_across_dims() {
+    use crate::cvine::{cvine_cholesky, cvine_cholesky_vjp};
+    for &d in &[2usize, 4, 7] {
+        let m = d * (d - 1) / 2;
+        for &eta in &[0.5_f64, 1.5, 4.0] {
+            let mut v = vec![0.0_f64; m];
+            for (i, vi) in v.iter_mut().enumerate() {
+                *vi = 0.25 * ((i as f64) * 0.7 - 0.5).sin();
+            }
+            let mut l_bar = vec![0.0_f64; d * d];
+            for r in 0..d {
+                for c in 0..=r {
+                    l_bar[r * d + c] = 0.1 * ((r * d + c + 1) as f64).cos();
+                }
+            }
+            let mut v_bar = vec![0.0_f64; m];
+            assert!(cvine_cholesky_vjp(&v, d, eta, &l_bar, &mut v_bar));
+
+            let eps = 1e-6;
+            let mut v_p = v.clone();
+            let mut l_p = vec![0.0_f64; d * d];
+            let mut l_m = vec![0.0_f64; d * d];
+            for idx in 0..m {
+                v_p[idx] = v[idx] + eps;
+                assert!(cvine_cholesky(&v_p, d, eta, &mut l_p));
+                v_p[idx] = v[idx] - eps;
+                assert!(cvine_cholesky(&v_p, d, eta, &mut l_m));
+                v_p[idx] = v[idx];
+
+                let mut s_p = 0.0;
+                let mut s_m = 0.0;
+                for k in 0..(d * d) {
+                    s_p += l_bar[k] * l_p[k];
+                    s_m += l_bar[k] * l_m[k];
+                }
+                let fd = (s_p - s_m) / (2.0 * eps);
+                assert!(
+                    (v_bar[idx] - fd).abs() < 1e-7,
+                    "d={d} eta={eta} idx={idx} ana={} fd={fd}",
+                    v_bar[idx]
+                );
+            }
+        }
+    }
+}

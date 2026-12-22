@@ -1,14 +1,14 @@
 # Mathematical Generalization, Fast Quadrature & 1-Pass Analytic Gradients for Weighted Skew-Elliptical Niche Families
 
 **Organization:** alrobles Factory  
-**Packages:** `xnicherrust` & `xnicherrust.xr` (`#![no_std]` zero-dependency Rust)  
+**Packages:** `xnicherust` & `xnicherust.xr` (`#![no_std]` zero-dependency Rust)  
 **Scope:** Multi-agent mathematical forum (2 rounds, 3 specialist seats) + implemented `#![no_std]` Rust breakthroughs & live paired benchmarks vs `xnicher` (C++/Eigen).
 
 ---
 
 ## 1. Unified Weighted Skew-Elliptical & Scale-Location Mixture Framework
 
-All 10 likelihood families (`lik_kind = 0..=9`) in `xnicherrust` are instances of a single weighted ecological niche density on accessible environment $\mathcal{M} \subseteq \mathbb{R}^p$:
+All 10 likelihood families (`lik_kind = 0..=9`) in `xnicherust` are instances of a single weighted ecological niche density on accessible environment $\mathcal{M} \subseteq \mathbb{R}^p$:
 
 $$f_{\mathrm{obs}}(x \mid \theta) = \frac{w(x)^c \, K(x; \theta)}{\int_{\mathcal{M}} w(m)^c \, K(m; \theta) \, dm}, \qquad c \in \{0, +1, -1\}.$$
 
@@ -85,7 +85,7 @@ Across **all 10 families** (`lik_kind = 0..=9`):
 
 ### 5.1 Single-Evaluation `skew_t` Accuracy vs Exact `stats::pt()` ($p=3, n_{\mathrm{occ}}=30$)
 
-| $r$ | Exact NLL (`stats::pt`) | `xnicherrust` Abs. Error | `xnicher` C++ GL32 Abs. Error |
+| $r$ | Exact NLL (`stats::pt`) | `xnicherust` Abs. Error | `xnicher` C++ GL32 Abs. Error |
 |---:|---:|---:|---:|
 | `2.5` | `140.1983` | **`2.842e-14`** | `1.237e-03` |
 | `10.0` | `144.4646` | **`2.842e-14`** | `2.561e-08` |
@@ -95,7 +95,7 @@ Across **all 10 families** (`lik_kind = 0..=9`):
 
 ### 5.2 Paired 12-Start Sobol BFGS Optimization ($p=4, n_{\mathrm{occ}}=80, n_{\mathrm{den}}=2500$, `maxeval=1000`)
 
-| Family | `xnicher` C++ | `xnicherrust` FD | `xnicherrust` 1-Pass Analytic | Speedup vs `xnicher` | Speedup vs FD | `|best_ana - best_fd|` |
+| Family | `xnicher` C++ | `xnicherust` FD | `xnicherust` 1-Pass Analytic | Speedup vs `xnicher` | Speedup vs FD | `|best_ana - best_fd|` |
 |---|---:|---:|---:|---:|---:|---:|
 | `weighted` | `0.580s` | `1.216s` | **`0.135s`** | **`4.30x`** | **`9.01x`** | `1.14e-13` |
 | `skew_normal_weighted` | `6.121s` | `5.196s` | **`0.347s`** | **`17.64x`** | **`14.97x`** | `2.27e-13` |

@@ -195,7 +195,7 @@ fn eval_ctx_value(theta: &[f64], ctx: &NicheXptrCtx, a_buf: &mut [f64]) -> f64 {
 /// # Safety
 /// C-ABI callback matching `ucminf_xptr_cb(int n, const double *x, double *f, double *g, void *ctx)`.
 #[no_mangle]
-pub unsafe extern "C" fn xnicherrust_xptr_eval(
+pub unsafe extern "C" fn xnicherust_xptr_eval(
     n: i32,
     x: *const f64,
     f: *mut f64,
@@ -295,7 +295,7 @@ pub unsafe extern "C" fn xnicherrust_xptr_eval(
 /// # Safety
 /// Caller must provide valid pointers matching the stated lengths.
 #[no_mangle]
-pub unsafe extern "C" fn xnicherrust_cvine_cholesky_c(
+pub unsafe extern "C" fn xnicherust_cvine_cholesky_c(
     v: *const f64,
     v_len: usize,
     d: usize,
@@ -313,7 +313,7 @@ pub unsafe extern "C" fn xnicherrust_cvine_cholesky_c(
 /// # Safety
 /// Caller must provide valid row-major buffers for `x` (`n_eval * p`) and `data` (`n_data * p`).
 #[no_mangle]
-pub unsafe extern "C" fn xnicherrust_kde_gaussian_c(
+pub unsafe extern "C" fn xnicherust_kde_gaussian_c(
     x: *const f64,
     n_eval: usize,
     data: *const f64,
@@ -333,7 +333,7 @@ pub unsafe extern "C" fn xnicherrust_kde_gaussian_c(
 /// # Safety
 /// Caller must provide valid column-major `env` (`n_loc * p`), `mu` (`p`), and `l_inv` (`p * p`).
 #[no_mangle]
-pub unsafe extern "C" fn xnicherrust_suitability_c(
+pub unsafe extern "C" fn xnicherust_suitability_c(
     env: *const f64,
     n_loc: usize,
     p: usize,
@@ -366,7 +366,7 @@ pub unsafe extern "C" fn xnicherrust_suitability_c(
 /// Caller must provide valid buffers for `theta`, `env_occ`, and `m_den`/`w_occ`/`w_den` when `lik_kind != 2`.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn xnicherrust_eval_loglik_c(
+pub unsafe extern "C" fn xnicherust_eval_loglik_c(
     lik_kind: i32,
     theta: *const f64,
     n_theta: usize,
@@ -501,7 +501,7 @@ pub unsafe extern "C" fn xnicherrust_eval_loglik_c(
 /// # Safety
 /// `lower`, `upper` must point to `dim` doubles; `out_colmajor` must point to `nseq * dim` doubles.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xnicherrust_sobol_c(
+pub unsafe extern "C" fn xnicherust_sobol_c(
     nseq: usize,
     dim: usize,
     lower: *const f64,

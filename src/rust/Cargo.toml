@@ -1,17 +1,18 @@
 [package]
-name = "xnicherrust"
+name = "xnicherust"
 version = "0.3.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 
 [lib]
-name = "xnicherrust"
+name = "xnicherust"
 crate-type = ["staticlib", "rlib"]
 
 [features]
 no_std_static = []
 
 [dependencies]
+lkj-core = { path = "vendor/lkj-core", default-features = false }
 
 [profile.release]
 opt-level = 3

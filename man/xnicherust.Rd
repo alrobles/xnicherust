@@ -1,4 +1,4 @@
-\name{xnicherrust}
+\name{xnicherust}
 \alias{cvine_cholesky}
 \alias{kde_gaussian}
 \alias{niche_suitability}

@@ -1,4 +1,4 @@
-# `xnicherrust` — Agent Instructions
+# `xnicherust` — Agent Instructions
 
 - Brand and organization: **alrobles Factory**.
 - Pure `#![no_std]` zero-dependency Rust core (`src/rust/`) compiled to a C-ABI `staticlib` and bridged via `src/init.c` (`ucminfrust_xptr_v1` `UcminfXptrWrap` compatible).

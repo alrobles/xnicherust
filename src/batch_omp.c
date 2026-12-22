@@ -1,9 +1,9 @@
-#include "xnicherrust_internal.h"
+#include "xnicherust_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-SEXP C_xnicherrust_optimize_batch(
+SEXP C_xnicherust_optimize_batch(
     SEXP lik_kind_sexp, SEXP grad_mode_sexp, SEXP starts_mat_sexp,
     SEXP env_occ_sexp, SEXP m_den_sexp, SEXP w_occ_sexp, SEXP w_den_sexp,
     SEXP eta_sexp, SEXP gs_sexp,
@@ -153,7 +153,7 @@ SEXP C_xnicherrust_optimize_batch(
             api.xptr_run_c(
                 (size_t)n_theta, work_t, work_len,
                 grtol, xtol, stepmax, maxeval, 0,
-                xnicherrust_batch_eval_cb, &ctx_t,
+                xnicherust_batch_eval_cb, &ctx_t,
                 &fval, &neval, &maxgrad, &laststep, &status);
             memcpy(par_out, work_t, (size_t)n_theta * sizeof(double));
             val_ptr[s] = fval;
@@ -178,7 +178,7 @@ SEXP C_xnicherrust_optimize_batch(
     return out;
 }
 
-SEXP C_xnicherrust_cv_batch(
+SEXP C_xnicherust_cv_batch(
     SEXP lik_kind_sexp, SEXP grad_mode_sexp, SEXP fold_id_sexp, SEXP k_eff_sexp,
     SEXP starts_all_sexp, SEXP env_occ_sexp, SEXP m_den_sexp, SEXP w_occ_sexp, SEXP w_den_sexp,
     SEXP eta_sexp, SEXP gs_sexp,
@@ -343,7 +343,7 @@ SEXP C_xnicherrust_cv_batch(
             api.xptr_run_c(
                 (size_t)n_theta, work_t, work_len,
                 grtol, xtol, stepmax, maxeval, 0,
-                xnicherrust_batch_eval_cb, &ctx_t,
+                xnicherust_batch_eval_cb, &ctx_t,
                 &fval, &neval, &maxgrad, &laststep, &status);
             memcpy(sol_par + (size_t)t * (size_t)n_theta, work_t, (size_t)n_theta * sizeof(double));
             sol_val[t] = fval;
@@ -400,7 +400,7 @@ SEXP C_xnicherrust_cv_batch(
         te_prob.m_den = den_rm;
         te_prob.w_occ = has_w ? test_wo_buf : NULL;
         te_prob.w_den = wd_src;
-        double nll_te = xnicherrust_eval_prob_c(&te_prob, th_best, (size_t)n_theta, a_buf_seq);
+        double nll_te = xnicherust_eval_prob_c(&te_prob, th_best, (size_t)n_theta, a_buf_seq);
         REAL(te_ll)[f] = -nll_te;
     }
 
@@ -423,7 +423,7 @@ SEXP C_xnicherrust_cv_batch(
     return out;
 }
 
-SEXP C_xnicherrust_pen_hessian(
+SEXP C_xnicherust_pen_hessian(
     SEXP lik_kind_sexp, SEXP theta_sexp, SEXP env_occ_sexp, SEXP m_den_sexp,
     SEXP w_occ_sexp, SEXP w_den_sexp, SEXP eta_sexp,
     SEXP mu_c_sexp, SEXP mu_lam_sexp, SEXP ls_c_sexp, SEXP ls_lam_sexp,
@@ -499,13 +499,13 @@ SEXP C_xnicherrust_pen_hessian(
     prob.delta_lambda = Rf_asReal(delta_lam_sexp);
 
     SEXP h_mat = PROTECT(Rf_allocMatrix(REALSXP, n_theta, n_theta));
-    int ok = xnicherrust_pen_hessian_c(&prob, REAL(th_dbl), (size_t)n_theta, a_buf, REAL(h_mat));
+    int ok = xnicherust_pen_hessian_c(&prob, REAL(th_dbl), (size_t)n_theta, a_buf, REAL(h_mat));
     (void)ok;
     UNPROTECT(n_prot + 1);
     return h_mat;
 }
 
-SEXP C_xnicherrust_niche_mode(
+SEXP C_xnicherust_niche_mode(
     SEXP p_sexp, SEXP kind_sexp, SEXP mu_sexp, SEXP linv_sexp,
     SEXP alpha_sexp, SEXP r_sexp, SEXP beta_sexp, SEXP delta_sexp, SEXP ret_log_sexp) {
     int p = Rf_asInteger(p_sexp);
@@ -528,11 +528,11 @@ SEXP C_xnicherrust_niche_mode(
         n_prot += 1;
     }
 
-    size_t pbytes = xnicherrust_suitability_plan_bytes_c();
+    size_t pbytes = xnicherust_suitability_plan_bytes_c();
     void *plan_buf = R_alloc(pbytes, 1);
     SEXP mode_out = PROTECT(Rf_allocVector(REALSXP, p));
     double l_mode = 0.0;
-    int ok = xnicherrust_suitability_prepare_c(
+    int ok = xnicherust_suitability_prepare_c(
         plan_buf, (size_t)p, kind_code, 0, ret_log,
         REAL(mu_dbl), REAL(linv_dbl), al_ptr,
         Rf_asReal(r_sexp), Rf_asReal(beta_sexp), dl_ptr,

@@ -1,5 +1,5 @@
-#ifndef XNICHERRUST_INTERNAL_H
-#define XNICHERRUST_INTERNAL_H
+#ifndef XNICHERUST_INTERNAL_H
+#define XNICHERUST_INTERNAL_H
 
 #include <R.h>
 #include <Rinternals.h>
@@ -42,16 +42,16 @@ typedef struct {
     double *x_pert;
 } NicheEvalCtx;
 
-extern void xnicherrust_batch_eval_cb(int n, const double *x, double *f, double *g, void *ctx);
-extern double xnicherrust_eval_prob_c(const NicheProblem *prob, const double *theta, size_t n_theta, double *a_buf);
-extern int xnicherrust_pen_hessian_c(const NicheProblem *prob, const double *theta, size_t n_theta, double *a_buf, double *h_out);
-extern size_t xnicherrust_suitability_plan_bytes_c(void);
-extern int xnicherrust_suitability_prepare_c(
+extern void xnicherust_batch_eval_cb(int n, const double *x, double *f, double *g, void *ctx);
+extern double xnicherust_eval_prob_c(const NicheProblem *prob, const double *theta, size_t n_theta, double *a_buf);
+extern int xnicherust_pen_hessian_c(const NicheProblem *prob, const double *theta, size_t n_theta, double *a_buf, double *h_out);
+extern size_t xnicherust_suitability_plan_bytes_c(void);
+extern int xnicherust_suitability_prepare_c(
     void *plan_buf, size_t p, int kind_code, int proj_type, int return_log,
     const double *mu, const double *l_inv, const double *alpha,
     double r, double beta, const double *delta,
     double *mode_out, double *l_mode_out);
-extern int xnicherrust_suitability_eval_range_c(
+extern int xnicherust_suitability_eval_range_c(
     const void *plan_buf, const double *env, size_t n_loc,
     size_t start, size_t count, double na_value, double *out);
 
@@ -114,7 +114,7 @@ static inline int resolve_eff_threads_c(int req, int n_tasks) {
     return eff;
 }
 
-SEXP C_xnicherrust_optimize_batch(
+SEXP C_xnicherust_optimize_batch(
     SEXP lik_kind_sexp, SEXP grad_mode_sexp, SEXP starts_mat_sexp,
     SEXP env_occ_sexp, SEXP m_den_sexp, SEXP w_occ_sexp, SEXP w_den_sexp,
     SEXP eta_sexp, SEXP gs_sexp,
@@ -122,7 +122,7 @@ SEXP C_xnicherrust_optimize_batch(
     SEXP v_lam_sexp, SEXP alpha_lam_sexp, SEXP logr_lam_sexp,
     SEXP beta_lam_sexp, SEXP delta_lam_sexp, SEXP ctrl_sexp, SEXP threads_sexp);
 
-SEXP C_xnicherrust_cv_batch(
+SEXP C_xnicherust_cv_batch(
     SEXP lik_kind_sexp, SEXP grad_mode_sexp, SEXP fold_id_sexp, SEXP k_eff_sexp,
     SEXP starts_all_sexp, SEXP env_occ_sexp, SEXP m_den_sexp, SEXP w_occ_sexp, SEXP w_den_sexp,
     SEXP eta_sexp, SEXP gs_sexp,
@@ -130,14 +130,14 @@ SEXP C_xnicherrust_cv_batch(
     SEXP v_lam_sexp, SEXP alpha_lam_sexp, SEXP logr_lam_sexp,
     SEXP extra_lam_sexp, SEXP ctrl_threads_sexp);
 
-SEXP C_xnicherrust_pen_hessian(
+SEXP C_xnicherust_pen_hessian(
     SEXP lik_kind_sexp, SEXP theta_sexp, SEXP env_occ_sexp, SEXP m_den_sexp,
     SEXP w_occ_sexp, SEXP w_den_sexp, SEXP eta_sexp,
     SEXP mu_c_sexp, SEXP mu_lam_sexp, SEXP ls_c_sexp, SEXP ls_lam_sexp,
     SEXP v_lam_sexp, SEXP alpha_lam_sexp, SEXP logr_lam_sexp,
     SEXP beta_lam_sexp, SEXP delta_lam_sexp);
 
-SEXP C_xnicherrust_niche_mode(
+SEXP C_xnicherust_niche_mode(
     SEXP p_sexp, SEXP kind_sexp, SEXP mu_sexp, SEXP linv_sexp,
     SEXP alpha_sexp, SEXP r_sexp, SEXP beta_sexp, SEXP delta_sexp, SEXP ret_log_sexp);
 

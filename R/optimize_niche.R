@@ -208,7 +208,7 @@
   k_unpen <- sum(p_diag == 0.0)
   lik_code <- .lik_code_from_name(likelihood)
   H_pen <- .Call(
-    C_xnicherrust_pen_hessian,
+    C_xnicherust_pen_hessian,
     lik_code,
     theta,
     occ_mat,
@@ -692,7 +692,7 @@ optimize_niche <- function(
   ctrl_vec <- as.numeric(c(ctrl$grtol, ctrl$xtol, ctrl$stepmax, ctrl$maxeval))
 
   batch_res <- .Call(
-    C_xnicherrust_optimize_batch,
+    C_xnicherust_optimize_batch,
     lik_code,
     grad_code,
     starts_mat,

@@ -1,4 +1,4 @@
-#include "xnicherrust_internal.h"
+#include "xnicherust_internal.h"
 #include <R_ext/Visibility.h>
 #include <math.h>
 #include <stdlib.h>
@@ -31,10 +31,10 @@ typedef struct {
     double *x_pert;
 } NicheXptrCtx;
 
-extern void xnicherrust_xptr_eval(int n, const double *x, double *f, double *g, void *ctx);
-extern int xnicherrust_cvine_cholesky_c(const double *v, size_t v_len, size_t d, double eta, double *l_out);
-extern int xnicherrust_kde_gaussian_c(const double *x, size_t n_eval, const double *data, size_t n_data, size_t p, double *out);
-extern int xnicherrust_sobol_c(
+extern void xnicherust_xptr_eval(int n, const double *x, double *f, double *g, void *ctx);
+extern int xnicherust_cvine_cholesky_c(const double *v, size_t v_len, size_t d, double eta, double *l_out);
+extern int xnicherust_kde_gaussian_c(const double *x, size_t n_eval, const double *data, size_t n_data, size_t p, double *out);
+extern int xnicherust_sobol_c(
     size_t nseq, size_t dim, const double *lower, const double *upper,
     size_t skip, double *out_colmajor);
 
@@ -69,7 +69,7 @@ static void finalize_xptr_wrap(SEXP ptr) {
     }
 }
 
-SEXP C_xnicherrust_cvine_cholesky(SEXP v_sexp, SEXP d_sexp, SEXP eta_sexp) {
+SEXP C_xnicherust_cvine_cholesky(SEXP v_sexp, SEXP d_sexp, SEXP eta_sexp) {
     int d = Rf_asInteger(d_sexp);
     double eta = Rf_asReal(eta_sexp);
     if (d < 1 || d > 32) Rf_error("d must be between 1 and 32");
@@ -80,7 +80,7 @@ SEXP C_xnicherrust_cvine_cholesky(SEXP v_sexp, SEXP d_sexp, SEXP eta_sexp) {
     }
     SEXP v_dbl = PROTECT(Rf_coerceVector(v_sexp, REALSXP));
     double *l_row = (double *)R_alloc((size_t)d * (size_t)d, sizeof(double));
-    int ok = xnicherrust_cvine_cholesky_c(REAL(v_dbl), (size_t)m_needed, (size_t)d, eta, l_row);
+    int ok = xnicherust_cvine_cholesky_c(REAL(v_dbl), (size_t)m_needed, (size_t)d, eta, l_row);
     if (!ok) Rf_error("cvine_cholesky failed");
     SEXP out = PROTECT(Rf_allocMatrix(REALSXP, d, d));
     double *dst = REAL(out);
@@ -93,7 +93,7 @@ SEXP C_xnicherrust_cvine_cholesky(SEXP v_sexp, SEXP d_sexp, SEXP eta_sexp) {
     return out;
 }
 
-SEXP C_xnicherrust_kde_gaussian(SEXP x_sexp, SEXP data_sexp) {
+SEXP C_xnicherust_kde_gaussian(SEXP x_sexp, SEXP data_sexp) {
     int n_eval = 0, p_x = 0, n_data = 0, p_d = 0;
     check_matrix_dims_c(x_sexp, "x", &n_eval, &p_x);
     check_matrix_dims_c(data_sexp, "data", &n_data, &p_d);
@@ -105,13 +105,13 @@ SEXP C_xnicherrust_kde_gaussian(SEXP x_sexp, SEXP data_sexp) {
     col_to_row_major_c(REAL(x_dbl), (size_t)n_eval, (size_t)p_x, x_rm);
     col_to_row_major_c(REAL(d_dbl), (size_t)n_data, (size_t)p_d, d_rm);
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n_eval));
-    int ok = xnicherrust_kde_gaussian_c(x_rm, (size_t)n_eval, d_rm, (size_t)n_data, (size_t)p_x, REAL(out));
+    int ok = xnicherust_kde_gaussian_c(x_rm, (size_t)n_eval, d_rm, (size_t)n_data, (size_t)p_x, REAL(out));
     if (!ok) Rf_error("kde_gaussian failed");
     UNPROTECT(3);
     return out;
 }
 
-SEXP C_xnicherrust_suitability(
+SEXP C_xnicherust_suitability(
     SEXP env_vec_sexp, SEXP dims_sexp, SEXP mu_sexp, SEXP linv_sexp, SEXP ret_log_sexp,
     SEXP kind_sexp, SEXP proj_type_sexp, SEXP alpha_sexp, SEXP r_sexp,
     SEXP beta_sexp, SEXP delta_sexp, SEXP threads_sexp) {
@@ -152,9 +152,9 @@ SEXP C_xnicherrust_suitability(
 
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n_loc));
     if (n_loc > 0) {
-        size_t pbytes = xnicherrust_suitability_plan_bytes_c();
+        size_t pbytes = xnicherust_suitability_plan_bytes_c();
         void *plan_buf = R_alloc(pbytes, 1);
-        int ok = xnicherrust_suitability_prepare_c(
+        int ok = xnicherust_suitability_prepare_c(
             plan_buf, (size_t)p, kind_code, proj_type, ret_log,
             REAL(mu_dbl), REAL(linv_dbl), al_ptr, r_val, beta_val, dl_ptr, NULL, NULL);
         if (!ok) Rf_error("niche_suitability prepare failed");
@@ -166,7 +166,7 @@ SEXP C_xnicherrust_suitability(
         int eff_threads = (n_loc >= 4096) ? resolve_eff_threads_c(req_threads, n_chunks) : 1;
 
         if (eff_threads <= 1) {
-            if (!xnicherrust_suitability_eval_range_c(plan_buf, env_ptr, (size_t)n_loc, 0, (size_t)n_loc, NA_REAL, out_ptr)) {
+            if (!xnicherust_suitability_eval_range_c(plan_buf, env_ptr, (size_t)n_loc, 0, (size_t)n_loc, NA_REAL, out_ptr)) {
                 Rf_error("niche_suitability failed");
             }
         } else {
@@ -178,7 +178,7 @@ SEXP C_xnicherrust_suitability(
                 size_t start = (size_t)c * (size_t)chunk;
                 size_t count = (size_t)n_loc - start;
                 if (count > (size_t)chunk) count = (size_t)chunk;
-                xnicherrust_suitability_eval_range_c(plan_buf, env_ptr, (size_t)n_loc, start, count, na_val, out_ptr + start);
+                xnicherust_suitability_eval_range_c(plan_buf, env_ptr, (size_t)n_loc, start, count, na_val, out_ptr + start);
             }
         }
     }
@@ -186,7 +186,7 @@ SEXP C_xnicherrust_suitability(
     return out;
 }
 
-SEXP C_xnicherrust_eval_loglik(
+SEXP C_xnicherust_eval_loglik(
     SEXP lik_kind_sexp, SEXP theta_sexp, SEXP env_occ_sexp,
     SEXP m_den_sexp, SEXP w_occ_sexp, SEXP w_den_sexp, SEXP eta_sexp,
     SEXP mu_c_sexp, SEXP mu_lam_sexp, SEXP ls_c_sexp, SEXP ls_lam_sexp,
@@ -273,7 +273,7 @@ SEXP C_xnicherrust_eval_loglik(
 
     int want_grad = Rf_asLogical(want_grad_sexp) == TRUE;
     if (!want_grad) {
-        double val = xnicherrust_eval_prob_c(&prob, REAL(th_dbl), (size_t)n_theta, a_buf);
+        double val = xnicherust_eval_prob_c(&prob, REAL(th_dbl), (size_t)n_theta, a_buf);
         UNPROTECT(n_prot);
         return Rf_ScalarReal(val);
     }
@@ -284,7 +284,7 @@ SEXP C_xnicherrust_eval_loglik(
     ctx.x_pert = NULL;
     SEXP g_sexp = PROTECT(Rf_allocVector(REALSXP, n_theta));
     double val = 0.0;
-    xnicherrust_batch_eval_cb(n_theta, REAL(th_dbl), &val, REAL(g_sexp), &ctx);
+    xnicherust_batch_eval_cb(n_theta, REAL(th_dbl), &val, REAL(g_sexp), &ctx);
 
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
     SEXP nms = PROTECT(Rf_allocVector(STRSXP, 2));
@@ -407,7 +407,7 @@ SEXP C_create_niche_obj_ptr(
         c->log_sigma_center = lc_buf;
     }
 
-    w->cb = xnicherrust_xptr_eval;
+    w->cb = xnicherust_xptr_eval;
     w->ctx = c;
     w->free_ctx = free_niche_ctx;
     w->kind = 100;
@@ -418,7 +418,7 @@ SEXP C_create_niche_obj_ptr(
     return ptr;
 }
 
-SEXP C_xnicherrust_sobol(SEXP nseq_sexp, SEXP lower_sexp, SEXP upper_sexp, SEXP skip_sexp) {
+SEXP C_xnicherust_sobol(SEXP nseq_sexp, SEXP lower_sexp, SEXP upper_sexp, SEXP skip_sexp) {
     int nseq = Rf_asInteger(nseq_sexp);
     int skip = Rf_asInteger(skip_sexp);
     if (nseq < 1 || skip < 1) Rf_error("nseq and skip must be >= 1");
@@ -429,7 +429,7 @@ SEXP C_xnicherrust_sobol(SEXP nseq_sexp, SEXP lower_sexp, SEXP upper_sexp, SEXP 
     SEXP lo_dbl = PROTECT(Rf_coerceVector(lower_sexp, REALSXP));
     SEXP hi_dbl = PROTECT(Rf_coerceVector(upper_sexp, REALSXP));
     SEXP out = PROTECT(Rf_allocMatrix(REALSXP, nseq, (int)dim));
-    int ok = xnicherrust_sobol_c(
+    int ok = xnicherust_sobol_c(
         (size_t)nseq, (size_t)dim, REAL(lo_dbl), REAL(hi_dbl), (size_t)skip, REAL(out));
     if (!ok) Rf_error("sobol sequence generation failed");
     UNPROTECT(3);
@@ -437,20 +437,20 @@ SEXP C_xnicherrust_sobol(SEXP nseq_sexp, SEXP lower_sexp, SEXP upper_sexp, SEXP 
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"C_xnicherrust_cvine_cholesky", (DL_FUNC)&C_xnicherrust_cvine_cholesky, 3},
-    {"C_xnicherrust_kde_gaussian", (DL_FUNC)&C_xnicherrust_kde_gaussian, 2},
-    {"C_xnicherrust_suitability", (DL_FUNC)&C_xnicherrust_suitability, 12},
-    {"C_xnicherrust_eval_loglik", (DL_FUNC)&C_xnicherrust_eval_loglik, 19},
+    {"C_xnicherust_cvine_cholesky", (DL_FUNC)&C_xnicherust_cvine_cholesky, 3},
+    {"C_xnicherust_kde_gaussian", (DL_FUNC)&C_xnicherust_kde_gaussian, 2},
+    {"C_xnicherust_suitability", (DL_FUNC)&C_xnicherust_suitability, 12},
+    {"C_xnicherust_eval_loglik", (DL_FUNC)&C_xnicherust_eval_loglik, 19},
     {"C_create_niche_obj_ptr", (DL_FUNC)&C_create_niche_obj_ptr, 17},
-    {"C_xnicherrust_sobol", (DL_FUNC)&C_xnicherrust_sobol, 4},
-    {"C_xnicherrust_optimize_batch", (DL_FUNC)&C_xnicherrust_optimize_batch, 20},
-    {"C_xnicherrust_cv_batch", (DL_FUNC)&C_xnicherrust_cv_batch, 20},
-    {"C_xnicherrust_pen_hessian", (DL_FUNC)&C_xnicherrust_pen_hessian, 16},
-    {"C_xnicherrust_niche_mode", (DL_FUNC)&C_xnicherrust_niche_mode, 9},
+    {"C_xnicherust_sobol", (DL_FUNC)&C_xnicherust_sobol, 4},
+    {"C_xnicherust_optimize_batch", (DL_FUNC)&C_xnicherust_optimize_batch, 20},
+    {"C_xnicherust_cv_batch", (DL_FUNC)&C_xnicherust_cv_batch, 20},
+    {"C_xnicherust_pen_hessian", (DL_FUNC)&C_xnicherust_pen_hessian, 16},
+    {"C_xnicherust_niche_mode", (DL_FUNC)&C_xnicherust_niche_mode, 9},
     {NULL, NULL, 0}
 };
 
-void attribute_visible R_init_xnicherrust(DllInfo *dll) {
+void attribute_visible R_init_xnicherust(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
     R_forceSymbols(dll, TRUE);

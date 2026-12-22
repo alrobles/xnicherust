@@ -1,4 +1,4 @@
-# `xnicherrust` Specification — Clean-Room `#![no_std]` Rust Core for `xnicher`
+# `xnicherust` Specification — Clean-Room `#![no_std]` Rust Core for `xnicher`
 
 **Organization:** alrobles Factory · **License:** GPL (>= 3)  
 **Design:** Zero `Rcpp`, zero `Eigen`, zero `RcppParallel`, zero Rust crate dependencies. Pure `#![no_std]` Rust `staticlib` + C99 `.Call` bridge (`src/init.c`) compatible with `ucminfrust::ucminf_xptr()` (`ucminfrust_xptr_v1` `UcminfXptrWrap`).
@@ -27,7 +27,7 @@
 - **Skew-t (`skew_t`, `skew_t_weighted`)** and **Non-Central Skew-t (`ncst`, `ncst_weighted`)** via 32-node standard Gauss-Laguerre quadrature (`GL_NODES_32`, `GL_WEIGHTS_32`) + `alpha_lambda` ridge penalty support (`10/10` likelihood families matching `xnicher` to `< 1e-10`).
 
 ### Phase 3 (Implemented & Differentially Verified)
-- **Zero-Dependency `#![no_std]` Sobol Sequence (`sobol.rs`):** Deterministic 32-bit Gray-code Sobol generator up to 128D (`C_xnicherrust_sobol` / `sobol_design`), `get_range_df_niche`, `start_theta_multiple`, `get_ellipsoid_pars` — eliminating the `pomp` dependency.
+- **Zero-Dependency `#![no_std]` Sobol Sequence (`sobol.rs`):** Deterministic 32-bit Gray-code Sobol generator up to 128D (`C_xnicherust_sobol` / `sobol_design`), `get_range_df_niche`, `start_theta_multiple`, `get_ellipsoid_pars` — eliminating the `pomp` dependency.
 - **Multi-Start Niche Optimizer (`R/optimize_niche.R`):** Full `optimize_niche` orchestrator across all 10 families with `warm_start` presence-only anchor, KDE subsampling, single-`NicheXptrCtx` reuse across all Sobol starts, and `best$env_occ_fingerprint` / `best$env_m_fingerprint`.
 - **S3 Class, Information Criteria & Cross-Validation (`R/s3_ic_cv.R`):** `new_xnicher`, `print.xnicher`, `assess`, `assess.xnicher`, `logLik.xnicher`, `nobs.xnicher`, `AIC.xnicher`, `BIC.xnicher`, `compare_xnicher`, `cv_xnicher` (`kfold` and `loo`, supporting all 10 families via `ucminfrust::ucminf_xptr()`), and `print.xnicher_cv`.
 - **Block-Wise `terra::SpatRaster` Prediction (`R/predict_terra.R`):** `habitat_suitability` and `predict.xnicher` with optional `Suggests: terra` (zero `checkmate` / `RcppParallel`), name-based layer reordering, and streaming tile evaluation via `niche_suitability`.

@@ -499,125 +499,16 @@ pub fn m_clamp(x: f64, lo: f64, hi: f64) -> f64 {
     m_min(m_max(x, lo), hi)
 }
 
-/// Regularized incomplete beta `I_x(a, a)` for `x in (0, 0.5]` and `a > 0`.
-/// Since `x <= 0.5 < (a + 1) / (2*a + 2)`, Lentz's continued fraction converges directly.
+/// Regularized incomplete beta `I_x(a, a)` for `x in [0, 1]` and `a > 0`,
+/// delegated to `lkj_core::special::pbeta`.
+#[inline]
 pub fn reg_inc_beta_sym(x: f64, a: f64) -> f64 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    if x >= 1.0 {
-        return 1.0;
-    }
-    if x > 0.5 {
-        return 1.0 - reg_inc_beta_sym(1.0 - x, a);
-    }
-
-    let log_beta = 2.0 * m_lgamma(a) - m_lgamma(2.0 * a);
-    let front = m_exp(a * m_log(x) + a * m_log(1.0 - x) - log_beta) / a;
-
-    const MAX_IT: usize = 200;
-    const EPS: f64 = 3.0e-15;
-    const TINY: f64 = 1.0e-30;
-
-    let qab = 2.0 * a;
-    let qap = a + 1.0;
-    let qam = a - 1.0;
-
-    let mut c = 1.0;
-    let mut d = 1.0 - qab * x / qap;
-    if m_abs(d) < TINY {
-        d = TINY;
-    }
-    d = 1.0 / d;
-    let mut h = d;
-
-    for m in 1..=MAX_IT {
-        let mf = m as f64;
-        let m2 = 2.0 * mf;
-
-        // Even step
-        let aa_even = mf * (a - mf) * x / ((qam + m2) * (a + m2));
-        d = 1.0 + aa_even * d;
-        if m_abs(d) < TINY {
-            d = TINY;
-        }
-        c = 1.0 + aa_even / c;
-        if m_abs(c) < TINY {
-            c = TINY;
-        }
-        d = 1.0 / d;
-        h *= d * c;
-
-        // Odd step
-        let aa_odd = -(a + mf) * (qab + mf) * x / ((a + m2) * (qap + m2));
-        d = 1.0 + aa_odd * d;
-        if m_abs(d) < TINY {
-            d = TINY;
-        }
-        c = 1.0 + aa_odd / c;
-        if m_abs(c) < TINY {
-            c = TINY;
-        }
-        d = 1.0 / d;
-        let del = d * c;
-        h *= del;
-
-        if m_abs(del - 1.0) <= EPS {
-            break;
-        }
-    }
-
-    m_clamp(front * h, 0.0, 1.0)
+    lkj_core::special::pbeta(x, a, a)
 }
 
-/// Exact quantile of symmetric `Beta(a, a)` for `u in (0, 1)` and `a > 0`.
+/// Exact quantile of symmetric `Beta(a, a)` for `u in [0, 1]` and `a > 0`,
+/// delegated to `lkj_core::special::qbeta`.
+#[inline]
 pub fn qbeta_sym(u: f64, a: f64) -> f64 {
-    if u <= 0.0 {
-        return 0.0;
-    }
-    if u >= 1.0 {
-        return 1.0;
-    }
-    if m_abs(u - 0.5) < 1e-16 {
-        return 0.5;
-    }
-    if m_abs(a - 1.0) < 1e-15 {
-        return u;
-    }
-    if u > 0.5 {
-        return 1.0 - qbeta_sym(1.0 - u, a);
-    }
-
-    let log_beta = 2.0 * m_lgamma(a) - m_lgamma(2.0 * a);
-    let mut lo = 0.0;
-    let mut hi = 0.5;
-    // Initial guess from asymptotic Beta(a, a) tail
-    let mut x = m_clamp(m_pow(u * a * m_exp(log_beta), 1.0 / a), 1e-15, 0.5);
-
-    for _ in 0..64 {
-        let fx = reg_inc_beta_sym(x, a) - u;
-        if m_abs(fx) < 1e-15 {
-            break;
-        }
-        if fx < 0.0 {
-            lo = x;
-        } else {
-            hi = x;
-        }
-        let pdf = m_exp((a - 1.0) * m_log(x) + (a - 1.0) * m_log(1.0 - x) - log_beta);
-        let next = if pdf > 1e-300 {
-            x - fx / pdf
-        } else {
-            0.5 * (lo + hi)
-        };
-        x = if next > lo && next < hi {
-            next
-        } else {
-            0.5 * (lo + hi)
-        };
-        if (hi - lo) <= 1e-15 * m_max(x, 1e-12) {
-            break;
-        }
-    }
-    x
+    lkj_core::special::qbeta(u, a, a)
 }

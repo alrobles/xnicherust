@@ -1,6 +1,6 @@
 cvine_cholesky <- function(v, d, eta = 1.0) {
   stopifnot(all(is.finite(v)), !is.na(d), d >= 1L, is.finite(eta), eta > 0.0)
-  .Call(C_xnicherrust_cvine_cholesky, as.numeric(v), as.integer(d), as.numeric(eta))
+  .Call(C_xnicherust_cvine_cholesky, as.numeric(v), as.integer(d), as.numeric(eta))
 }
 
 kde_gaussian <- function(x, data) {
@@ -9,7 +9,7 @@ kde_gaussian <- function(x, data) {
   d_mat <- as.matrix(data)
   storage.mode(x_mat) <- "double"
   storage.mode(d_mat) <- "double"
-  .Call(C_xnicherrust_kde_gaussian, x_mat, d_mat)
+  .Call(C_xnicherust_kde_gaussian, x_mat, d_mat)
 }
 
 .proj_kind_code <- function(family) {
@@ -62,7 +62,7 @@ niche_suitability <- function(
   r_val <- if (is.na(log_r)) 1.0 else exp(as.numeric(log_r))
   beta_val <- if (is.na(eta_beta)) 1.0 else 0.5 + exp(as.numeric(eta_beta))
   .Call(
-    C_xnicherrust_suitability,
+    C_xnicherust_suitability,
     as.numeric(env_dat_vec),
     as.integer(env_dat_dims),
     as.numeric(mu),
@@ -129,7 +129,7 @@ niche_suitability <- function(
     m
   }
   .Call(
-    C_xnicherrust_eval_loglik,
+    C_xnicherust_eval_loglik,
     as.integer(lik_code),
     as.numeric(theta),
     occ,

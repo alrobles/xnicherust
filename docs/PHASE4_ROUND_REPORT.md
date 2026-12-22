@@ -1,4 +1,4 @@
-# Phase 4 Adversarial Review & Mathematical Round Report (`xnicherrust` + `xnicherrust.xr`)
+# Phase 4 Adversarial Review & Mathematical Round Report (`xnicherust` + `xnicherust.xr`)
 
 **Organization:** alrobles Factory  
 **Review Protocol:** 100% local multi-agent adversarial panels (`POLICY-ku-network-separation.md` compliant; zero KU/SSH contact).
@@ -16,8 +16,8 @@ The multi-agent review rounds (Round 0: Systems/FFI, Numerical, Ecology/`xr` Rea
    - Full derivations & benchmarks are recorded in `docs/MATH_SKEW_QUADRATURE_GRADIENTS_REPORT.md`.
 
 2. **Remaining `v0.1.0` Release Polish (Next Short Iteration before Tagging):**
-   - Add full `.xr` type annotations to `R/optimize_niche.xr`, `R/s3_ic_cv.xr`, and `predict.xnicher` in `xnicherrust-xr-devel` and sync `inst/stubs/xnicherrust.xr.d.xr` S3/return types.
-   - Bundle minimal example datasets (`example_env_occ_2d`, `example_env_m_2d`) in `data/` with `LazyData: true` + `URL`/`BugReports` in `DESCRIPTION` for standalone CRAN/XRAN `v0.1.0` release (`alrobles/xnicherrust`, `alrobles/xnicherrust-xr`).
+   - Add full `.xr` type annotations to `R/optimize_niche.xr`, `R/s3_ic_cv.xr`, and `predict.xnicher` in `xnicherust-xr-devel` and sync `inst/stubs/xnicherust.xr.d.xr` S3/return types.
+   - Bundle minimal example datasets (`example_env_occ_2d`, `example_env_m_2d`) in `data/` with `LazyData: true` + `URL`/`BugReports` in `DESCRIPTION` for standalone CRAN/XRAN `v0.1.0` release (`alrobles/xnicherust`, `alrobles/xnicherust-xr`).
 
 3. **Deferred to `v0.2.0` (Ecological Extensions & OpenMP Batch Execution):**
    - **Parametric generalizations (`v0.2.0`):** `shifted_ncst` (translation-invariant NCST with $\delta$ L2 ridge), `power_exp_skew` ($\beta > 0.5$, 0-quadrature platykurtic/leptokurtic niches), and `whitened_skew` ($\tilde{\alpha}^\top L_{\mathrm{cov}}^{-1}(x-\mu)$).

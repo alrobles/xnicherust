@@ -1,6 +1,6 @@
-# `xnicherrust`
+# `xnicherust`
 
-**alrobles Factory** · Pure `#![no_std]` zero-dependency Rust implementation of ellipsoidal ecological niche modeling kernels with 1-pass analytic gradients, zero-allocation `ucminfrust::ucminf_xptr()` BFGS optimization, and `v0.3.0` contract-verified `stopifnot()` preconditions donated from `xnicherrust.xr` via `xr build --pure-r`.
+**alrobles Factory** · Pure `#![no_std]` zero-dependency Rust implementation of ellipsoidal ecological niche modeling kernels with 1-pass analytic gradients, zero-allocation `ucminfrust::ucminf_xptr()` BFGS optimization, and `v0.3.0` contract-verified `stopifnot()` preconditions donated from `xnicherust.xr` via `xr build --pure-r`.
 
 ## Highlights (`v0.3.0`)
 
@@ -15,7 +15,7 @@
 ## Quickstart
 
 ```r
-library(xnicherrust)
+library(xnicherust)
 
 fit <- optimize_niche(
   env_occ = example_env_occ_2d,
