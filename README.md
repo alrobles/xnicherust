@@ -1,8 +1,8 @@
 # `xnicherrust`
 
-**alrobles Factory** · Pure `#![no_std]` zero-dependency Rust implementation of ellipsoidal ecological niche modeling kernels with 1-pass analytic gradients and zero-allocation `ucminfrust::ucminf_xptr()` BFGS optimization.
+**alrobles Factory** · Pure `#![no_std]` zero-dependency Rust implementation of ellipsoidal ecological niche modeling kernels with 1-pass analytic gradients, zero-allocation `ucminfrust::ucminf_xptr()` BFGS optimization, and `v0.3.0` contract-verified `stopifnot()` preconditions donated from `xnicherrust.xr` via `xr build --pure-r`.
 
-## Highlights
+## Highlights (`v0.3.0`)
 
 - **Zero Rust crate / C++ / Eigen / `pomp` dependencies:** builds as a pure `#![no_std]` static library (`src/rust/`) bridged via C99 `.Call` (`src/init.c`).
 - **All 10 likelihood families:** `unweighted`, `presence_only`, `ip_weighted`, `weighted`, `skew_normal`, `skew_normal_weighted`, `skew_t`, `skew_t_weighted`, `ncst`, and `ncst_weighted`.

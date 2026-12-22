@@ -544,3 +544,9 @@ if (requireNamespace("terra", quietly = TRUE)) {
   stopifnot(all(vk > 0 & vk <= 1.0 + 1e-12))
   stopifnot(identical(vk, terra::values(pr_k4)[, 1L]))
 }
+
+# v0.3.0 ADR-005 gradual-contract runtime guard checks (donated via xr --pure-r)
+stopifnot(tryCatch({ cvine_cholesky(c(0.1), d = 0L); FALSE }, error = function(e) TRUE))
+stopifnot(tryCatch({ cvine_cholesky(c(NA_real_), d = 2L); FALSE }, error = function(e) TRUE))
+stopifnot(tryCatch({ sobol_design(c(1, 2), c(3), nseq = 4L); FALSE }, error = function(e) TRUE))
+stopifnot(tryCatch({ optimize_niche(example_env_occ_2d, eta = -1.0); FALSE }, error = function(e) TRUE))

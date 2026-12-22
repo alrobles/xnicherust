@@ -1,6 +1,7 @@
 # Zero-dependency Sobol low-discrepancy starts and parameter ranges.
 
 sobol_design <- function(lower, upper, nseq, skip = 1L) {
+  stopifnot(nseq >= 1L, skip >= 1L, !anyNA(nseq), !anyNA(skip))
   if (!is.numeric(lower) || !is.numeric(upper)) {
     stop("`lower` and `upper` must be numeric vectors.")
   }
@@ -36,10 +37,16 @@ sobol_design <- function(lower, upper, nseq, skip = 1L) {
   df
 }
 
-get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
-                               skew = FALSE, skew_t = FALSE,
-                               power_exp = FALSE, shifted_ncst = FALSE) {
-  if (isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)) skew <- TRUE
+get_range_df_niche <- function(
+  env_data,
+  quant_vec = c(0.1, 0.5, 0.9),
+  skew = FALSE,
+  skew_t = FALSE,
+  power_exp = FALSE,
+  shifted_ncst = FALSE
+) {
+  stopifnot(length(quant_vec) == 3L, !anyNA(quant_vec))
+  use_skew <- isTRUE(skew) || isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)
   if (is.data.frame(env_data)) {
     env_data <- as.matrix(env_data)
   }
@@ -48,16 +55,16 @@ get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
   }
   storage.mode(env_data) <- "double"
 
-  p <- ncol(env_data)
-  n_alpha <- if (isTRUE(skew)) p else 0L
+  p <- as.integer(ncol(env_data))
+  n_alpha <- if (use_skew) p else 0L
   n_log_r <- if (isTRUE(skew_t) || isTRUE(shifted_ncst)) 1L else 0L
   n_beta <- if (isTRUE(power_exp)) 1L else 0L
   n_delta <- if (isTRUE(shifted_ncst)) p else 0L
-  n_par <- 2L * p + as.integer(p * (p - 1L) / 2L) + n_alpha + n_log_r + n_beta + n_delta
+  n_par <- 2L * p + as.integer(p *(p - 1L) / 2L) + n_alpha + n_log_r + n_beta + n_delta
 
   mu_names <- paste0("mu", seq_len(p))
   log_sigma_names <- paste0("log_sigma", seq_len(p))
-  s_par_names <- if (p > 1L) paste0("s_par", seq_len(p * (p - 1L) / 2L)) else character(0L)
+  s_par_names <- if (p > 1L) paste0("s_par", seq_len(as.integer(p *(p - 1L) / 2L))) else character(0L)
   alpha_names <- if (n_alpha > 0L) paste0("alpha", seq_len(p)) else character(0L)
   log_r_names <- if (n_log_r > 0L) "log_r" else character(0L)
   beta_names <- if (n_beta > 0L) "eta_beta" else character(0L)
@@ -116,12 +123,18 @@ get_range_df_niche <- function(env_data, quant_vec = c(0.1, 0.5, 0.9),
   ranges
 }
 
-start_theta_multiple <- function(env_data, num_starts = 100L,
-                                 quant_vec = c(0.1, 0.5, 0.9),
-                                 method = "sobol",
-                                 skew = FALSE, skew_t = FALSE,
-                                 power_exp = FALSE, shifted_ncst = FALSE) {
-  if (isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)) skew <- TRUE
+start_theta_multiple <- function(
+  env_data,
+  num_starts = 100L,
+  quant_vec = c(0.1, 0.5, 0.9),
+  method = "sobol",
+  skew = FALSE,
+  skew_t = FALSE,
+  power_exp = FALSE,
+  shifted_ncst = FALSE
+) {
+  stopifnot(num_starts >= 1L, length(quant_vec) == 3L, !anyNA(num_starts), !anyNA(quant_vec), !anyNA(method))
+  use_skew <- isTRUE(skew) || isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)
   if (is.data.frame(env_data)) {
     env_data <- as.matrix(env_data)
   }
@@ -132,7 +145,7 @@ start_theta_multiple <- function(env_data, num_starts = 100L,
 
   ranges <- get_range_df_niche(
     env_data, quant_vec,
-    skew = skew, skew_t = skew_t,
+    skew = use_skew, skew_t = skew_t,
     power_exp = power_exp, shifted_ncst = shifted_ncst
   )
   lower <- as.numeric(ranges$lower)
@@ -143,13 +156,14 @@ start_theta_multiple <- function(env_data, num_starts = 100L,
 
   df <- NULL
   if (identical(method, "sobol")) {
+    stopifnot(all(is.finite(lower)), all(is.finite(upper)))
     df <- sobol_design(lower = lower, upper = upper, nseq = num_starts, skip = 1L)
   } else if (identical(method, "uniform")) {
     n_par <- length(lower)
     mat <- matrix(stats::runif(as.integer(num_starts) * n_par),
-                  nrow = as.integer(num_starts), ncol = n_par)
+      nrow = as.integer(num_starts), ncol = n_par)
     for (j in seq_len(n_par)) {
-      mat[, j] <- lower[j] + mat[, j] * (upper[j] - lower[j])
+      mat[, j] <- lower[j] + mat[, j] *(upper[j] - lower[j])
     }
     df <- as.data.frame(mat)
     names(df) <- param_names
@@ -158,12 +172,12 @@ start_theta_multiple <- function(env_data, num_starts = 100L,
   }
 
   df[] <- lapply(df, function(col) {
-    v <- as.numeric(col)
-    if (any(!is.finite(v))) {
-      stop("Non-finite values detected in generated start parameters.")
-    }
-    v
-  })
+      v <- as.numeric(col)
+      if (any(!is.finite(v))) {
+        stop("Non-finite values detected in generated start parameters.")
+      }
+      v
+    })
   df
 }
 

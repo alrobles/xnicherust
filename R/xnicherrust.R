@@ -1,8 +1,10 @@
 cvine_cholesky <- function(v, d, eta = 1.0) {
+  stopifnot(all(is.finite(v)), !is.na(d), d >= 1L, is.finite(eta), eta > 0.0)
   .Call(C_xnicherrust_cvine_cholesky, as.numeric(v), as.integer(d), as.numeric(eta))
 }
 
 kde_gaussian <- function(x, data) {
+  stopifnot(length(x) >= 1L, length(data) >= 1L)
   x_mat <- as.matrix(x)
   d_mat <- as.matrix(data)
   storage.mode(x_mat) <- "double"
@@ -32,15 +34,22 @@ kde_gaussian <- function(x, data) {
   )
 }
 
-niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv,
-                              return_log = FALSE,
-                              family = "gaussian",
-                              alpha = NULL,
-                              log_r = NA_real_,
-                              eta_beta = NA_real_,
-                              delta = NULL,
-                              type = "kernel",
-                              threads = 1L) {
+niche_suitability <- function(
+  env_dat_vec,
+  env_dat_dims,
+  mu,
+  L_inv,
+  return_log = FALSE,
+  family = "gaussian",
+  alpha = NULL,
+  log_r = NA_real_,
+  eta_beta = NA_real_,
+  delta = NULL,
+  type = "kernel",
+  threads = 1L
+) {
+  stopifnot(threads >= 0L, !anyNA(return_log), !anyNA(threads))
+  stopifnot(length(env_dat_dims) == 2L, length(mu) >= 1L, length(L_inv) >= 1L)
   proj_type <- switch(
     type,
     kernel = 0L,
@@ -91,13 +100,27 @@ niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv,
 }
 
 .eval_loglik_call <- function(
-  lik_code, theta, env_occ, M_den, w_occ, w_den, eta,
-  prior_mu_center, prior_mu_lambda,
-  prior_log_sigma_center, prior_log_sigma_lambda,
-  prior_alpha_lambda, want_grad, gradstep_rel, gradstep_abs,
-  prior_v_lambda = 0.0, prior_log_r_lambda = 0.0,
-  prior_beta_lambda = 0.0, prior_delta_lambda = 0.0
+  lik_code,
+  theta,
+  env_occ,
+  M_den,
+  w_occ,
+  w_den,
+  eta,
+  prior_mu_center,
+  prior_mu_lambda,
+  prior_log_sigma_center,
+  prior_log_sigma_lambda,
+  prior_alpha_lambda,
+  want_grad,
+  gradstep_rel,
+  gradstep_abs,
+  prior_v_lambda = 0.0,
+  prior_log_r_lambda = 0.0,
+  prior_beta_lambda = 0.0,
+  prior_delta_lambda = 0.0
 ) {
+  stopifnot(length(theta) >= 2L, eta > 0.0, gradstep_rel > 0.0, gradstep_abs > 0.0, !anyNA(lik_code), all(is.finite(theta)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_alpha_lambda)), !anyNA(want_grad), all(is.finite(gradstep_rel)), all(is.finite(gradstep_abs)), all(is.finite(prior_v_lambda)), all(is.finite(prior_log_r_lambda)), all(is.finite(prior_beta_lambda)), all(is.finite(prior_delta_lambda)))
   occ <- as.matrix(env_occ)
   storage.mode(occ) <- "double"
   den <- if (is.null(M_den)) NULL else {
@@ -130,21 +153,27 @@ niche_suitability <- function(env_dat_vec, env_dat_dims, mu, L_inv,
 }
 
 loglik_niche_unweighted <- function(theta, env_occ, env_m, eta = 1.0) {
-  .eval_loglik_call(0L, theta, env_occ, env_m, NULL, NULL, eta, NULL, 0.0, NULL, 0.0, 0.0, FALSE, 1e-6, 1e-8)
+  stopifnot(length(theta) >= 2L, eta > 0.0, all(is.finite(theta)), all(is.finite(eta)))
+  as.numeric(.eval_loglik_call(0L, theta, env_occ, env_m, NULL, NULL, eta, NULL, 0.0, NULL, 0.0, 0.0, FALSE, 1e-6, 1e-8))
 }
 
 loglik_niche_presence_only <- function(theta, env_occ, eta = 1.0) {
-  .eval_loglik_call(2L, theta, env_occ, NULL, NULL, NULL, eta, NULL, 0.0, NULL, 0.0, 0.0, FALSE, 1e-6, 1e-8)
+  stopifnot(length(theta) >= 2L, eta > 0.0, all(is.finite(theta)), all(is.finite(eta)))
+  as.numeric(.eval_loglik_call(2L, theta, env_occ, NULL, NULL, NULL, eta, NULL, 0.0, NULL, 0.0, 0.0, FALSE, 1e-6, 1e-8))
 }
 
-loglik_niche_ip_weighted <- function(theta, env_occ, M_den, w_occ, w_den, eta = 1.0) {
-  .eval_loglik_call(1L, theta, env_occ, M_den, w_occ, w_den, eta, NULL, 0.0, NULL, 0.0, 0.0, FALSE, 1e-6, 1e-8)
+loglik_niche_ip_weighted <- function(
+  theta, env_occ, M_den, w_occ, w_den, eta = 1.0
+) {
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(eta)))
+  as.numeric(.eval_loglik_call(1L, theta, env_occ, M_den, w_occ, w_den, eta, NULL, 0.0, NULL, 0.0, 0.0, FALSE, 1e-6, 1e-8))
 }
 
 loglik_niche_ip_weighted_grad <- function(
-  theta, env_occ, M_den, w_occ, w_den, eta = 1.0,
-  gradstep_rel = 1e-6, gradstep_abs = 1e-8
+  theta, env_occ, M_den, w_occ, w_den,
+  eta = 1.0, gradstep_rel = 1e-6, gradstep_abs = 1e-8
 ) {
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, gradstep_rel > 0.0, gradstep_abs > 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(eta)), all(is.finite(gradstep_rel)), all(is.finite(gradstep_abs)))
   .eval_loglik_call(1L, theta, env_occ, M_den, w_occ, w_den, eta, NULL, 0.0, NULL, 0.0, 0.0, TRUE, gradstep_rel, gradstep_abs)
 }
 
@@ -153,11 +182,12 @@ loglik_niche_weighted <- function(
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    3L, theta, env_occ, M_den, w_occ, w_den, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    0.0, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)))
+  as.numeric(.eval_loglik_call(
+      3L, theta, env_occ, M_den, w_occ, w_den, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      0.0, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_weighted_grad <- function(
@@ -166,6 +196,7 @@ loglik_niche_weighted_grad <- function(
   eta = 1.0, gradstep_rel = 1e-6, gradstep_abs = 1e-8,
   prior_mu_center = NULL, prior_mu_lambda = 0.0
 ) {
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, gradstep_rel > 0.0, gradstep_abs > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(gradstep_rel)), all(is.finite(gradstep_abs)), all(is.finite(prior_mu_lambda)))
   .eval_loglik_call(
     3L, theta, env_occ, M_den, w_occ, w_den, eta,
     prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
@@ -179,11 +210,12 @@ loglik_niche_skew_normal <- function(
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   prior_alpha_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    4L, theta, env_occ, NULL, NULL, NULL, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, eta > 0.0, prior_mu_lambda >= 0.0, prior_log_sigma_lambda >= 0.0, prior_alpha_lambda >= 0.0, all(is.finite(theta)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_alpha_lambda)))
+  as.numeric(.eval_loglik_call(
+      4L, theta, env_occ, NULL, NULL, NULL, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_skew_normal_weighted <- function(
@@ -192,11 +224,12 @@ loglik_niche_skew_normal_weighted <- function(
   eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
   prior_alpha_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    5L, theta, env_occ, M_den, w_occ, w_den, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, prior_alpha_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_alpha_lambda)))
+  as.numeric(.eval_loglik_call(
+      5L, theta, env_occ, M_den, w_occ, w_den, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_skew_t <- function(
@@ -205,11 +238,12 @@ loglik_niche_skew_t <- function(
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   prior_alpha_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    6L, theta, env_occ, NULL, NULL, NULL, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, eta > 0.0, prior_mu_lambda >= 0.0, prior_log_sigma_lambda >= 0.0, prior_alpha_lambda >= 0.0, all(is.finite(theta)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_alpha_lambda)))
+  as.numeric(.eval_loglik_call(
+      6L, theta, env_occ, NULL, NULL, NULL, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_skew_t_weighted <- function(
@@ -218,11 +252,12 @@ loglik_niche_skew_t_weighted <- function(
   eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
   prior_alpha_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    7L, theta, env_occ, M_den, w_occ, w_den, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, prior_alpha_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_alpha_lambda)))
+  as.numeric(.eval_loglik_call(
+      7L, theta, env_occ, M_den, w_occ, w_den, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_ncst <- function(
@@ -231,11 +266,12 @@ loglik_niche_ncst <- function(
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   prior_alpha_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    8L, theta, env_occ, NULL, NULL, NULL, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, eta > 0.0, prior_mu_lambda >= 0.0, prior_log_sigma_lambda >= 0.0, prior_alpha_lambda >= 0.0, all(is.finite(theta)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_alpha_lambda)))
+  as.numeric(.eval_loglik_call(
+      8L, theta, env_occ, NULL, NULL, NULL, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_ncst_weighted <- function(
@@ -244,11 +280,12 @@ loglik_niche_ncst_weighted <- function(
   eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
   prior_alpha_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    9L, theta, env_occ, M_den, w_occ, w_den, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8
-  )
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, prior_alpha_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_alpha_lambda)))
+  as.numeric(.eval_loglik_call(
+      9L, theta, env_occ, M_den, w_occ, w_den, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8
+  ))
 }
 
 loglik_niche_power_exp_skew <- function(
@@ -257,12 +294,13 @@ loglik_niche_power_exp_skew <- function(
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   prior_alpha_lambda = 0.0, prior_beta_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    10L, theta, env_occ, NULL, NULL, NULL, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
-    prior_beta_lambda = prior_beta_lambda
-  )
+  stopifnot(length(theta) >= 2L, eta > 0.0, prior_mu_lambda >= 0.0, prior_log_sigma_lambda >= 0.0, prior_alpha_lambda >= 0.0, prior_beta_lambda >= 0.0, all(is.finite(theta)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_alpha_lambda)), all(is.finite(prior_beta_lambda)))
+  as.numeric(.eval_loglik_call(
+      10L, theta, env_occ, NULL, NULL, NULL, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+      prior_beta_lambda = prior_beta_lambda
+  ))
 }
 
 loglik_niche_power_exp_skew_weighted <- function(
@@ -271,12 +309,13 @@ loglik_niche_power_exp_skew_weighted <- function(
   eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
   prior_alpha_lambda = 0.0, prior_beta_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    11L, theta, env_occ, M_den, w_occ, w_den, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
-    prior_beta_lambda = prior_beta_lambda
-  )
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, prior_alpha_lambda >= 0.0, prior_beta_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_alpha_lambda)), all(is.finite(prior_beta_lambda)))
+  as.numeric(.eval_loglik_call(
+      11L, theta, env_occ, M_den, w_occ, w_den, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+      prior_beta_lambda = prior_beta_lambda
+  ))
 }
 
 loglik_niche_shifted_ncst <- function(
@@ -285,12 +324,13 @@ loglik_niche_shifted_ncst <- function(
   prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
   prior_alpha_lambda = 0.0, prior_delta_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    12L, theta, env_occ, NULL, NULL, NULL, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
-    prior_delta_lambda = prior_delta_lambda
-  )
+  stopifnot(length(theta) >= 2L, eta > 0.0, prior_mu_lambda >= 0.0, prior_log_sigma_lambda >= 0.0, prior_alpha_lambda >= 0.0, prior_delta_lambda >= 0.0, all(is.finite(theta)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_alpha_lambda)), all(is.finite(prior_delta_lambda)))
+  as.numeric(.eval_loglik_call(
+      12L, theta, env_occ, NULL, NULL, NULL, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+      prior_delta_lambda = prior_delta_lambda
+  ))
 }
 
 loglik_niche_shifted_ncst_weighted <- function(
@@ -299,26 +339,35 @@ loglik_niche_shifted_ncst_weighted <- function(
   eta = 1.0, prior_mu_center = NULL, prior_mu_lambda = 0.0,
   prior_alpha_lambda = 0.0, prior_delta_lambda = 0.0
 ) {
-  .eval_loglik_call(
-    13L, theta, env_occ, M_den, w_occ, w_den, eta,
-    prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
-    prior_alpha_lambda, FALSE, 1e-6, 1e-8,
-    prior_delta_lambda = prior_delta_lambda
-  )
+  stopifnot(length(theta) >= 2L, length(w_occ) >= 1L, length(w_den) >= 1L, eta > 0.0, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, prior_alpha_lambda >= 0.0, prior_delta_lambda >= 0.0, all(is.finite(theta)), all(is.finite(w_occ)), all(is.finite(w_den)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(eta)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_alpha_lambda)), all(is.finite(prior_delta_lambda)))
+  as.numeric(.eval_loglik_call(
+      13L, theta, env_occ, M_den, w_occ, w_den, eta,
+      prior_mu_center, prior_mu_lambda, prior_log_sigma_center, prior_log_sigma_lambda,
+      prior_alpha_lambda, FALSE, 1e-6, 1e-8,
+      prior_delta_lambda = prior_delta_lambda
+  ))
 }
 
 create_niche_obj_ptr <- function(
-  env_occ, M_den = NULL, w_occ = NULL, w_den = NULL,
-  eta = 1.0, likelihood = "weighted", grad = "analytic",
+  env_occ,
+  M_den = NULL,
+  w_occ = NULL,
+  w_den = NULL,
+  eta = 1.0,
+  likelihood = "weighted",
+  grad = "analytic",
   gradstep = c(1e-6, 1e-8),
-  prior_log_sigma_center = NULL, prior_log_sigma_lambda = 0.0,
-  prior_mu_center = NULL, prior_mu_lambda = 0.0,
+  prior_log_sigma_center = NULL,
+  prior_log_sigma_lambda = 0.0,
+  prior_mu_center = NULL,
+  prior_mu_lambda = 0.0,
   prior_alpha_lambda = 0.0,
   prior_v_lambda = 0.0,
   prior_log_r_lambda = 0.0,
   prior_beta_lambda = 0.0,
   prior_delta_lambda = 0.0
 ) {
+  stopifnot(eta > 0.0, length(gradstep) == 2L, prior_log_sigma_lambda >= 0.0, prior_mu_lambda >= 0.0, prior_alpha_lambda >= 0.0, prior_v_lambda >= 0.0, prior_log_r_lambda >= 0.0, prior_beta_lambda >= 0.0, prior_delta_lambda >= 0.0, all(is.finite(eta)), !anyNA(likelihood), !anyNA(grad), all(is.finite(gradstep)), all(is.finite(prior_log_sigma_lambda)), all(is.finite(prior_mu_lambda)), all(is.finite(prior_alpha_lambda)), all(is.finite(prior_v_lambda)), all(is.finite(prior_log_r_lambda)), all(is.finite(prior_beta_lambda)), all(is.finite(prior_delta_lambda)))
   occ <- as.matrix(env_occ)
   storage.mode(occ) <- "double"
   lik_code <- .lik_code_from_name(likelihood)
@@ -329,16 +378,15 @@ create_niche_obj_ptr <- function(
     forward = 2L,
     stop("Unsupported grad mode: ", grad)
   )
+  den <- NULL
+  wo <- NULL
+  wd <- NULL
   if (lik_code %in% c(2L, 4L, 6L, 8L, 10L, 12L)) {
     den <- NULL
-    wo <- NULL
-    wd <- NULL
   } else if (lik_code == 0L) {
     if (is.null(M_den)) stop("M_den is required for unweighted likelihood")
     den <- as.matrix(M_den)
     storage.mode(den) <- "double"
-    wo <- NULL
-    wd <- NULL
   } else {
     if (is.null(M_den)) stop("M_den is required for weighted likelihoods")
     den <- as.matrix(M_den)
@@ -363,43 +411,51 @@ create_niche_obj_ptr <- function(
 }
 
 optimize_niche_xptr <- function(
-  start, xptr,
+  start,
+  xptr,
   control = ucminfrust::ucminf_control(grad = "central", gradstep = c(1e-6, 1e-8), maxeval = 200L),
   multi_start = FALSE,
   threads = 1L
 ) {
+  stopifnot(threads >= 0L, !anyNA(multi_start), !anyNA(threads))
   if (!isTRUE(multi_start)) {
     out <- ucminfrust::ucminf_xptr(par = as.numeric(start), xptr = xptr, control = control)
     return(list(par = out$par, value = out$value, conv = out$convergence))
   }
   if (!is.list(start) || length(start) == 0L) stop("multi_start requires a non-empty list")
   res_list <- lapply(seq_along(start), function(i) {
-    out <- tryCatch(
-      ucminfrust::ucminf_xptr(par = as.numeric(start[[i]]), xptr = xptr, control = control),
-      error = function(e) NULL
-    )
-    if (is.null(out)) return(list(start_id = i, value = NA_real_, conv = NA_integer_, par = NULL))
-    list(start_id = i, value = out$value, conv = out$convergence, par = out$par)
-  })
+      out <- tryCatch(
+        ucminfrust::ucminf_xptr(par = as.numeric(start[[i]]), xptr = xptr, control = control),
+        error = function(e) NULL
+      )
+      if (is.null(out)) return(list(start_id = i, value = NA_real_, conv = NA_integer_, par = NULL))
+      list(start_id = i, value = out$value, conv = out$convergence, par = out$par)
+    })
   df <- do.call(rbind, lapply(res_list, function(r) {
-    data.frame(start_id = r$start_id, value = r$value, conv = r$conv)
-  }))
+        data.frame(start_id = r$start_id, value = r$value, conv = r$conv)
+      }))
   idx <- which(is.finite(df$value))
   if (length(idx) == 0L) stop("No valid start produced a finite objective")
   best <- idx[which.min(df$value[idx])]
   list(par = res_list[[best]]$par, value = res_list[[best]]$value, conv = res_list[[best]]$conv, all_results = df)
 }
 
-start_theta <- function(env_occ, skew = FALSE, skew_t = FALSE,
-                        power_exp = FALSE, shifted_ncst = FALSE) {
-  if (isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)) skew <- TRUE
+start_theta <- function(
+  env_occ,
+  skew = FALSE,
+  skew_t = FALSE,
+  power_exp = FALSE,
+  shifted_ncst = FALSE
+) {
+  stopifnot(length(env_occ) >= 1L, !anyNA(skew), !anyNA(skew_t), !anyNA(power_exp), !anyNA(shifted_ncst))
+  use_skew <- isTRUE(skew) || isTRUE(skew_t) || isTRUE(power_exp) || isTRUE(shifted_ncst)
   occ <- as.matrix(env_occ)
-  p <- ncol(occ)
+  p <- as.integer(ncol(occ))
   mu <- colMeans(occ, na.rm = TRUE)
   s <- apply(occ, 2L, stats::sd, na.rm = TRUE)
   s[!is.finite(s) | s <= 0] <- 1.0
   s <- pmax(s, 1e-6)
-  alpha0 <- if (isTRUE(skew)) rep(0.0, p) else numeric(0L)
+  alpha0 <- if (use_skew) rep(0.0, p) else numeric(0L)
   tail0 <- if (isTRUE(shifted_ncst)) {
     c(log(10.0), rep(0.0, p))
   } else if (isTRUE(skew_t)) {
@@ -409,5 +465,5 @@ start_theta <- function(env_occ, skew = FALSE, skew_t = FALSE,
   } else {
     numeric(0L)
   }
-  c(mu, log(s), rep(0.0, p * (p - 1L) / 2L), alpha0, tail0)
+  c(mu, log(s), rep(0.0, as.integer(p *(p - 1L) / 2L)), alpha0, tail0)
 }

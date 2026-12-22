@@ -6,7 +6,7 @@
     stop("`object$best$theta` is missing or malformed.", call. = FALSE)
   }
   k <- length(theta)
-  lik <- if (!is.null(object$likelihood)) object$likelihood else ""
+  lik <- if (!is.null(object$likelihood)) as.character(object$likelihood) else ""
   is_skew <- lik %in% c(
     "skew_normal", "skew_normal_weighted",
     "skew_t", "skew_t_weighted",
@@ -19,16 +19,16 @@
   is_shifted_ncst <- lik %in% c("shifted_ncst", "shifted_ncst_weighted")
 
   p_dbl <- if (is_shifted_ncst) {
-    (-7.0 + sqrt(49.0 + 8.0 * (k - 1L))) / 2.0
+    (-7.0 + sqrt(49.0 + 8.0 *(k - 1L))) / 2.0
   } else if (is_skew_t || is_power_exp) {
-    (-5.0 + sqrt(25.0 + 8.0 * (k - 1L))) / 2.0
+    (-5.0 + sqrt(25.0 + 8.0 *(k - 1L))) / 2.0
   } else if (is_skew) {
     (-5.0 + sqrt(25.0 + 8.0 * k)) / 2.0
   } else {
     (-3.0 + sqrt(9.0 + 8.0 * k)) / 2.0
   }
   p <- as.integer(round(p_dbl))
-  n_v <- as.integer(p * (p - 1L) / 2L)
+  n_v <- as.integer(p *(p - 1L) / 2L)
   expected_k <- if (is_shifted_ncst) {
     4L * p + n_v + 1L
   } else if (is_skew_t || is_power_exp) {
@@ -40,7 +40,7 @@
   }
   if (abs(p_dbl - p) > 1e-8 || p < 1L || k != expected_k) {
     stop("Cannot infer p from length(object$best$theta) = ", k,
-         " (likelihood = '", lik, "').", call. = FALSE)
+      " (likelihood = '", lik, "').", call. = FALSE)
   }
 
   mu <- as.numeric(theta[seq_len(p)])
@@ -75,6 +75,7 @@
   }
 
   eta_fit <- if (is.null(object$eta)) 1.0 else as.numeric(object$eta)
+  stopifnot(all(is.finite(v)), !is.na(p), is.finite(eta_fit), eta_fit > 0.0)
   L_corr <- cvine_cholesky(v, d = p, eta = eta_fit)
   Corr <- tcrossprod(L_corr)
   L_cov <- diag(sigma, nrow = p, ncol = p) %*% L_corr
@@ -106,6 +107,7 @@
 .recover_mu_sigma <- .recover_niche_params
 
 coef.xnicher <- function(object, type = c("structured", "raw"), ...) {
+  stopifnot(!anyNA(type))
   type <- match.arg(type)
   if (identical(type, "raw")) {
     return(object$best$theta)
@@ -118,20 +120,20 @@ niche_mode <- function(object) {
     stop("`object` must be a 'xnicher' object.")
   }
   pars <- .recover_niche_params(object)
-  p <- pars$p
+  p <- as.integer(pars$p)
   L_inv <- backsolve(pars$L_cov, diag(1.0, nrow = p, ncol = p), upper.tri = FALSE)
-  kind_code <- .proj_kind_code(pars$family)
-  r_val <- if (is.na(pars$log_r)) 1.0 else pars$r
-  beta_val <- if (is.na(pars$beta)) 1.0 else pars$beta
+  kind_code <- .proj_kind_code(as.character(pars$family))
+  r_val <- if (is.na(pars$log_r)) 1.0 else as.numeric(pars$r)
+  beta_val <- if (is.na(pars$beta)) 1.0 else as.numeric(pars$beta)
   res <- .Call(
     C_xnicherrust_niche_mode,
-    as.integer(p),
-    as.integer(kind_code),
+    p,
+    kind_code,
     as.numeric(pars$mu_kernel),
     L_inv,
     as.numeric(pars$alpha),
-    as.numeric(r_val),
-    as.numeric(beta_val),
+    r_val,
+    beta_val,
     as.numeric(pars$delta),
     FALSE
   )
@@ -162,14 +164,17 @@ niche_mode <- function(object) {
   env[[var_names]]
 }
 
-habitat_suitability <- function(param,
-                                env,
-                                output = "",
-                                overwrite = FALSE,
-                                return_log = FALSE,
-                                threads = 1L,
-                                wopt = list(),
-                                type = c("kernel", "ellipsoid", "log_kernel", "mahalanobis")) {
+habitat_suitability <- function(
+  param,
+  env,
+  output = "",
+  overwrite = FALSE,
+  return_log = FALSE,
+  threads = 1L,
+  wopt = list(),
+  type = c("kernel", "ellipsoid", "log_kernel", "mahalanobis")
+) {
+  stopifnot(threads >= 0L, !anyNA(output), !anyNA(overwrite), !anyNA(return_log), !anyNA(threads), !anyNA(type))
   if (!requireNamespace("terra", quietly = TRUE)) {
     stop("Package 'terra' is required for habitat_suitability().", call. = FALSE)
   }
@@ -210,12 +215,12 @@ habitat_suitability <- function(param,
   }
 
   L_inv <- tryCatch({
-    L <- t(chol(Sigma))
-    backsolve(L, diag(1.0, nrow = p, ncol = p), upper.tri = FALSE)
-  }, error = function(e) {
-    warning("habitat_suitability: chol(Sigma) failed (", conditionMessage(e), "); returning NA raster.")
-    NULL
-  })
+      L <- t(chol(Sigma))
+      backsolve(L, diag(1.0, nrow = p, ncol = p), upper.tri = FALSE)
+    }, error = function(e) {
+      warning("habitat_suitability: chol(Sigma) failed (", conditionMessage(e), "); returning NA raster.")
+      NULL
+    })
 
   family <- if (!is.null(param$family)) as.character(param$family)[1L] else "gaussian"
   alpha <- if (!is.null(param$alpha)) as.numeric(param$alpha) else NULL
@@ -257,9 +262,11 @@ habitat_suitability <- function(param,
     if (!identical(dim(tile), c(n_tile, p))) {
       tile <- matrix(as.numeric(tile), nrow = n_tile, ncol = p)
     }
+    dims_tile <- c(n_tile, p)
+    stopifnot(!anyNA(dims_tile), all(is.finite(mu)), all(is.finite(L_inv)), !is.na(family))
     block_result <- niche_suitability(
       env_dat_vec = as.numeric(tile),
-      env_dat_dims = c(n_tile, p),
+      env_dat_dims = dims_tile,
       mu = mu,
       L_inv = L_inv,
       return_log = return_log,
@@ -269,7 +276,7 @@ habitat_suitability <- function(param,
       eta_beta = eta_beta,
       delta = delta,
       type = type,
-      threads = as.integer(threads)
+      threads = threads
     )
     terra::writeValues(out, block_result, b$row[i], b$nrows[i])
   }
@@ -277,15 +284,18 @@ habitat_suitability <- function(param,
   if (nzchar(output)) invisible(out) else out
 }
 
-predict.xnicher <- function(object,
-                            env,
-                            ...,
-                            return_log = FALSE,
-                            threads = 1L,
-                            output = "",
-                            overwrite = FALSE,
-                            wopt = list(),
-                            type = c("kernel", "ellipsoid", "log_kernel", "mahalanobis")) {
+predict.xnicher <- function(
+  object,
+  env,
+  ...,
+  return_log = FALSE,
+  threads = 1L,
+  output = "",
+  overwrite = FALSE,
+  wopt = list(),
+  type = c("kernel", "ellipsoid", "log_kernel", "mahalanobis")
+) {
+  stopifnot(threads >= 0L, !anyNA(return_log), !anyNA(threads), !anyNA(output), !anyNA(overwrite), !anyNA(type))
   if (!requireNamespace("terra", quietly = TRUE)) {
     stop("Package 'terra' is required for predict.xnicher().", call. = FALSE)
   }
@@ -297,7 +307,7 @@ predict.xnicher <- function(object,
   }
   type <- match.arg(type)
   pars <- .recover_niche_params(object)
-  env_ordered <- .reorder_env_for_predict(env, object$var_names, pars$p)
+  env_ordered <- .reorder_env_for_predict(env, object$var_names, as.integer(pars$p))
   habitat_suitability(
     param = pars,
     env = env_ordered,
